@@ -30,7 +30,7 @@ import jax.random as jrd
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["GymEnv", "RuntimeRequest", "make"]
+__all__ = ["GymEnv", "make"]
 
 
 @pydataclass(frozen=True)

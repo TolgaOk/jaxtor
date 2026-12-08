@@ -22,6 +22,8 @@ import chex
 from chex import dataclass
 from gymnax.environments.environment import Environment, EnvParams, EnvState
 
+__all__ = ["GymnaxEnv", "make"]
+
 
 @dataclass
 class GymnaxEnv:

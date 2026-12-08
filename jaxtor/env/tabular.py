@@ -6,7 +6,7 @@ Example:
     >>> import jax
     >>> from jaxtor.env import tabular
     >>> key = jax.random.key(0)
-    >>> env = tabular.make(tabular.garnet.Config())
+    >>> env = tabular.make("mid-garnet")
     >>> init_key, reset_key = jax.random.split(key)
     >>> state = env.init(init_key)
     >>> obs, state = env.reset(reset_key, state)
@@ -27,6 +27,8 @@ from jaxdp.mdp import MDP as JaxdpMdp
 from jaxdp.mdp.garnet import garnet_mdp
 from jaxdp.mdp.simple_graph import graph_mdp as jaxdp_graph_mdp
 from jaxdp.mdp.grid_world import grid_world
+
+__all__ = ["Mdp", "TabularEnv", "garnet", "graph", "gridworld", "make"]
 
 
 @dataclass

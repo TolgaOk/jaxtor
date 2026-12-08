@@ -38,6 +38,8 @@ from chex import dataclass
 from mujoco import _structs as structs
 from mujoco import mjx
 
+__all__ = ["MjxEnv", "make"]
+
 _INF = float("inf")
 
 
