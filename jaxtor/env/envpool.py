@@ -22,8 +22,8 @@ from jaxtor.env.gymnasium import (
     ResetResult,
     RuntimeRequest,
     StepResult,
+    _from_factory,
     config_key,
-    from_factory,
 )
 
 __all__ = ["make"]
@@ -71,11 +71,11 @@ def import_envpool() -> Any:
 class SameStep:
     """Adapt an EnvPool env from ``NEXT_STEP`` to gymnasium ``SAME_STEP`` autoreset.
 
-    Presents the minimal gymnasium-``VectorEnv`` surface that
-    :func:`jaxtor.env.gymnasium.from_factory` consumes. On a done step, resets
-    just the terminated envs (``reset(env_id=...)``) to fetch their reset obs
-    immediately and clear EnvPool's pending auto-reset, then returns ``obs`` =
-    reset obs with the terminal obs in ``info["final_obs"]``.
+    Presents the minimal gymnasium-``VectorEnv`` surface expected by the
+    host runtime adapter. On a done step, resets just the terminated envs
+    (``reset(env_id=...)``) to fetch their reset obs immediately and clear
+    EnvPool's pending auto-reset, then returns the reset obs with the terminal
+    obs in ``info["final_obs"]``.
 
     Attributes:
         num_envs: Number of parallel environments.
@@ -175,7 +175,7 @@ def make(name: str, **kwargs: Any) -> GymEnv:
             raise
         return vec_env, np.asarray(obs)
 
-    return from_factory(
+    return _from_factory(
         factory,
         compatibility_key=("envpool", name, config_key(kwargs)),
         always_vectorized=True,

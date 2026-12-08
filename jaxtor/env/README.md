@@ -6,7 +6,7 @@ Every adapter exposes the same `Env` protocol and can be passed to sampling comp
 
 | Module | Component and options | Backend |
 | --- | --- | --- |
-| `gymnasium` | `GymEnv`; registered environments through `make`, custom runtimes through `from_factory`, optional `async_envs=True` | Host CPU through `io_callback` |
+| `gymnasium` | `GymEnv`; registered environments through `make`, optional `async_envs=True` | Host CPU through `io_callback` |
 | `envpool` | `GymEnv`; any environment supported by the installed EnvPool version | Vectorized host CPU |
 | `gymnax` | `GymnaxEnv`; any environment supported by the installed Gymnax version | Pure JAX |
 | `mjx` | `MjxEnv`; `Hopper-v5`, `Walker2d-v5`, `HalfCheetah-v5`, `Swimmer-v5` | MJX with XLA or NVIDIA Warp |
