@@ -30,7 +30,7 @@ import jax.random as jrd
 import numpy as np
 import numpy.typing as npt
 
-__all__ = ["GymEnv", "RuntimeRequest", "from_factory", "make"]
+__all__ = ["GymEnv", "make"]
 
 
 @pydataclass(frozen=True)
@@ -753,7 +753,7 @@ def make(
                 raise
         return runtime_env, np.asarray(obs)
 
-    return from_factory(
+    return _from_factory(
         factory,
         compatibility_key=("gymnasium", name, async_envs, config_key(kwargs)),
         always_vectorized=async_envs,
@@ -762,7 +762,7 @@ def make(
     )
 
 
-def from_factory(
+def _from_factory(
     factory: RuntimeFactory,
     *,
     compatibility_key: Hashable,

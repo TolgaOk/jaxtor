@@ -26,10 +26,9 @@ Example:
 
 from __future__ import annotations
 
-import dataclasses
 import os
-from collections.abc import Callable
-from typing import Protocol, TypedDict, Unpack
+from dataclasses import dataclass as static_dataclass, replace
+from typing import ClassVar, Protocol, TypedDict, Unpack
 
 import jax
 import jax.numpy as jnp
@@ -39,11 +38,13 @@ from chex import dataclass
 from mujoco import _structs as structs
 from mujoco import mjx
 
+__all__ = ["MjxEnv", "make"]
+
 _INF = float("inf")
 
 
 class LocomotionOptions(TypedDict, total=False):
-    """Typed task overrides accepted by locomotion builders."""
+    """Typed task overrides accepted by locomotion recipes."""
 
     forward_reward_weight: float
     ctrl_cost_weight: float
@@ -73,7 +74,7 @@ class Task(Protocol):
     def terminal(self, data: mjx.Data) -> chex.Array: ...
 
 
-@dataclasses.dataclass(frozen=True)
+@static_dataclass(frozen=True)
 class Locomotion:
     """Forward-locomotion task (Hopper/Walker2d/HalfCheetah/Swimmer family).
 
@@ -139,7 +140,7 @@ class Locomotion:
         )
 
 
-@dataclasses.dataclass(frozen=True)
+@static_dataclass(frozen=True)
 class Backend:
     """MJX physics backend selection.
 
@@ -283,7 +284,7 @@ class MjxEnv:
                 term=self.task.terminal(data),
                 trun=jnp.bool_(False),
             ),
-            dataclasses.replace(state, data=data),
+            replace(state, data=data),
         )
 
     def reset(self, key: chex.PRNGKey, state: State) -> tuple[chex.Array, State]:
@@ -309,7 +310,7 @@ class MjxEnv:
             )
         data = self.backend.make_data(self.mjx_model).replace(qpos=qpos, qvel=qvel)
         data = mjx.forward(self.mjx_model, data)
-        return self.task.obs(data), dataclasses.replace(state, data=data)
+        return self.task.obs(data), replace(state, data=data)
 
     def obs(self, state: State) -> chex.Array:
         """Get the observation from a state.
@@ -333,141 +334,103 @@ def _load_model(xml_file: str) -> structs.MjModel:
     return structs.MjModel.from_xml_path(path)
 
 
-def _build(
-    xml_file: str,
-    task: Task,
-    frame_skip: int,
-    reset_noise_scale: float,
-    backend: Backend,
-    reset_qvel_gaussian: bool = False,
-) -> MjxEnv:
-    """Assemble an ``MjxEnv`` from a Gymnasium asset and a task."""
-    model = _load_model(xml_file)
-    return MjxEnv(
-        mjx_model=backend.put_model(model),
-        task=task,
-        init_qpos=jnp.asarray(model.qpos0),
-        init_qvel=jnp.zeros(model.nv),
-        frame_skip=frame_skip,
-        dt=model.opt.timestep * frame_skip,
-        reset_noise_scale=reset_noise_scale,
-        reset_qvel_gaussian=reset_qvel_gaussian,
-        backend=backend,
+@static_dataclass(frozen=True)
+class _Recipe:
+    """Defaults for assembling an MJX environment from a Gymnasium asset."""
+
+    xml_file: ClassVar[str]
+    task: Locomotion
+    frame_skip: int = 4
+    reset_noise_scale: float = 5e-3
+    reset_qvel_gaussian: bool = False
+
+    def build(self, backend: Backend, **overrides: Unpack[MakeOptions]) -> MjxEnv:
+        """Assemble the environment without modifying the registered defaults."""
+        frame_skip = overrides.pop("frame_skip", self.frame_skip)
+        reset_noise_scale = overrides.pop("reset_noise_scale", self.reset_noise_scale)
+        task = replace(self.task, **overrides)
+        model = _load_model(self.xml_file)
+        return MjxEnv(
+            mjx_model=backend.put_model(model),
+            task=task,
+            init_qpos=jnp.asarray(model.qpos0),
+            init_qvel=jnp.zeros(model.nv),
+            frame_skip=frame_skip,
+            dt=model.opt.timestep * frame_skip,
+            reset_noise_scale=reset_noise_scale,
+            reset_qvel_gaussian=self.reset_qvel_gaussian,
+            backend=backend,
+        )
+
+
+@static_dataclass(frozen=True)
+class _Hopper(_Recipe):
+    """Recipe for ``Hopper-v5``."""
+
+    xml_file: ClassVar[str] = "hopper.xml"
+    task: Locomotion = Locomotion(
+        forward_reward_weight=1.0,
+        ctrl_cost_weight=1e-3,
+        healthy_reward=1.0,
+        terminate_when_unhealthy=True,
+        healthy_z_range=(0.7, _INF),
+        healthy_angle_range=(-0.2, 0.2),
+        healthy_state_range=(-100.0, 100.0),
+        exclude_positions=1,
+        velocity_clip=10.0,
     )
 
 
-def _hopper(
-    backend: Backend,
-    reset_noise_scale: float = 5e-3,
-    frame_skip: int = 4,
-    **overrides: Unpack[LocomotionOptions],
-) -> MjxEnv:
-    """Build the ``Hopper-v5`` MJX environment."""
-    return _build(
-        "hopper.xml",
-        dataclasses.replace(
-            Locomotion(
-                forward_reward_weight=1.0,
-                ctrl_cost_weight=1e-3,
-                healthy_reward=1.0,
-                terminate_when_unhealthy=True,
-                healthy_z_range=(0.7, _INF),
-                healthy_angle_range=(-0.2, 0.2),
-                healthy_state_range=(-100.0, 100.0),
-                exclude_positions=1,
-                velocity_clip=10.0,
-            ),
-            **overrides,
-        ),
-        frame_skip,
-        reset_noise_scale,
-        backend,
+@static_dataclass(frozen=True)
+class _Walker2d(_Recipe):
+    """Recipe for ``Walker2d-v5``."""
+
+    xml_file: ClassVar[str] = "walker2d_v5.xml"
+    task: Locomotion = Locomotion(
+        forward_reward_weight=1.0,
+        ctrl_cost_weight=1e-3,
+        healthy_reward=1.0,
+        terminate_when_unhealthy=True,
+        healthy_z_range=(0.8, 2.0),
+        healthy_angle_range=(-1.0, 1.0),
+        exclude_positions=1,
+        velocity_clip=10.0,
     )
 
 
-def _walker2d(
-    backend: Backend,
-    reset_noise_scale: float = 5e-3,
-    frame_skip: int = 4,
-    **overrides: Unpack[LocomotionOptions],
-) -> MjxEnv:
-    """Build the ``Walker2d-v5`` MJX environment."""
-    return _build(
-        "walker2d_v5.xml",
-        dataclasses.replace(
-            Locomotion(
-                forward_reward_weight=1.0,
-                ctrl_cost_weight=1e-3,
-                healthy_reward=1.0,
-                terminate_when_unhealthy=True,
-                healthy_z_range=(0.8, 2.0),
-                healthy_angle_range=(-1.0, 1.0),
-                exclude_positions=1,
-                velocity_clip=10.0,
-            ),
-            **overrides,
-        ),
-        frame_skip,
-        reset_noise_scale,
-        backend,
+@static_dataclass(frozen=True)
+class _HalfCheetah(_Recipe):
+    """Recipe for ``HalfCheetah-v5``."""
+
+    xml_file: ClassVar[str] = "half_cheetah.xml"
+    task: Locomotion = Locomotion(
+        forward_reward_weight=1.0,
+        ctrl_cost_weight=0.1,
+        exclude_positions=1,
     )
+    frame_skip: int = 5
+    reset_noise_scale: float = 0.1
+    reset_qvel_gaussian: bool = True
 
 
-def _half_cheetah(
-    backend: Backend,
-    reset_noise_scale: float = 0.1,
-    frame_skip: int = 5,
-    **overrides: Unpack[LocomotionOptions],
-) -> MjxEnv:
-    """Build the ``HalfCheetah-v5`` MJX environment (no termination)."""
-    return _build(
-        "half_cheetah.xml",
-        dataclasses.replace(
-            Locomotion(
-                forward_reward_weight=1.0,
-                ctrl_cost_weight=0.1,
-                exclude_positions=1,
-            ),
-            **overrides,
-        ),
-        frame_skip,
-        reset_noise_scale,
-        backend,
-        reset_qvel_gaussian=True,
+@static_dataclass(frozen=True)
+class _Swimmer(_Recipe):
+    """Recipe for ``Swimmer-v5``."""
+
+    xml_file: ClassVar[str] = "swimmer.xml"
+    task: Locomotion = Locomotion(
+        forward_reward_weight=1.0,
+        ctrl_cost_weight=1e-4,
+        exclude_positions=2,
     )
+    reset_noise_scale: float = 0.1
 
 
-def _swimmer(
-    backend: Backend,
-    reset_noise_scale: float = 0.1,
-    frame_skip: int = 4,
-    **overrides: Unpack[LocomotionOptions],
-) -> MjxEnv:
-    """Build the ``Swimmer-v5`` MJX environment (no termination)."""
-    return _build(
-        "swimmer.xml",
-        dataclasses.replace(
-            Locomotion(
-                forward_reward_weight=1.0,
-                ctrl_cost_weight=1e-4,
-                exclude_positions=2,
-            ),
-            **overrides,
-        ),
-        frame_skip,
-        reset_noise_scale,
-        backend,
-    )
-
-
-Builder = Callable[..., MjxEnv]
-
-
-_REGISTRY: dict[str, Builder] = {
-    "Hopper-v5": _hopper,
-    "Walker2d-v5": _walker2d,
-    "HalfCheetah-v5": _half_cheetah,
-    "Swimmer-v5": _swimmer,
+_REGISTRY: dict[str, _Recipe] = {
+    "Hopper-v5": _Hopper(),
+    "Walker2d-v5": _Walker2d(),
+    "HalfCheetah-v5": _HalfCheetah(),
+    "Swimmer-v5": _Swimmer(),
 }
 
 
@@ -486,7 +449,7 @@ def make(
             (NVIDIA Warp; see module docstring caveats).
         nconmax: Max contacts per step (Warp only).
         njmax: Max constraints per step (Warp only).
-        **kwargs: Task/reset overrides (see the builder and ``Locomotion``).
+        **kwargs: Frame skip, reset noise scale, and ``Locomotion`` overrides.
 
     Returns:
         MjxEnv instance.
@@ -498,4 +461,4 @@ def make(
         raise ValueError(
             f"Unknown MJX environment {name!r}; available: {sorted(_REGISTRY)}"
         )
-    return _REGISTRY[name](Backend(impl, nconmax, njmax), **kwargs)
+    return _REGISTRY[name].build(Backend(impl, nconmax, njmax), **kwargs)
