@@ -213,6 +213,33 @@ def test_module_maps_arbitrary_leading_axes():
     assert jax.tree.structure(next_state) == jax.tree.structure(state)
 
 
+def test_module_split_separates_array_parameters():
+    """Array leaves become state; the component keeps the remaining structure."""
+    dense = Dense(weight=jnp.ones((3, 4)), bias=jnp.arange(4, dtype=jnp.float32))
+
+    module, state = Module.split(dense)
+    output, _ = module.apply(jnp.ones((2, 3)), state)
+
+    assert module.static == Dense(weight=None, bias=None)
+    assert isinstance(state.params, Param)
+    chex.assert_trees_all_equal(state.params.value, dense)
+    chex.assert_trees_all_close(output, jax.vmap(dense)(jnp.ones((2, 3))))
+
+
+def test_module_split_matches_equinox_partition():
+    """Equinox modules split exactly as ``eqx.partition(fn, eqx.is_array)``."""
+    eqx = pytest.importorskip("equinox")
+    mlp = eqx.nn.MLP(3, 2, 4, depth=2, activation=jax.nn.silu, key=jax.random.key(0))
+    params, static = eqx.partition(mlp, eqx.is_array)
+
+    module, state = Module.split(mlp)
+    output, _ = module.apply(jnp.ones((5, 3)), state)
+
+    assert eqx.tree_equal(module.static, static)
+    assert eqx.tree_equal(state.params.value, params)
+    chex.assert_trees_all_close(output, jax.vmap(mlp)(jnp.ones((5, 3))))
+
+
 def test_norm_model_owns_explicit_normalization_updates():
     """Normalization updates avoid exposing the composed state layout."""
     norm = ObsNorm(stats=RunningStats())

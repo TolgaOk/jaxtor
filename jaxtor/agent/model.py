@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any, Protocol, runtime_checkable
 
 import jax
+import numpy as np
 from chex import dataclass
 
 
@@ -47,6 +48,11 @@ class Partition[Params, Frozen]:
 def _is_param(value: Any) -> bool:
     """Identify trainable markers while partitioning a state tree."""
     return isinstance(value, Param)
+
+
+def _is_array(value: Any) -> bool:
+    """Return whether a callable-pytree leaf is a JAX or NumPy array."""
+    return isinstance(value, (jax.Array, np.ndarray, np.generic))
 
 
 def _is_partition_leaf(value: Any) -> bool:
@@ -108,6 +114,7 @@ class Module[Out]:
         State: Marked parameter partition of the callable pytree.
 
     Public methods:
+        split: Build a component and its state from an initialized callable.
         init: Store an initialized parameter partition.
         apply: Apply the reconstructed callable.
     """
@@ -129,6 +136,29 @@ class Module[Out]:
         """Validate the rank consumed by one callable invocation."""
         if self.in_ndim < 0:
             raise ValueError("in_ndim must be nonnegative")
+
+    @classmethod
+    def split(
+        cls,
+        fn: Any,
+        in_ndim: int = 1,
+    ) -> tuple[Module[Out], Module.State[Out]]:
+        """Split an initialized callable pytree into a component and its state.
+
+        Array leaves form the parameter state; every other leaf stays in the
+        component. For Equinox modules this matches
+        ``eqx.partition(fn, eqx.is_array)``. The argument is untyped because
+        type checkers do not infer Equinox modules' call signatures.
+
+        Raises:
+            TypeError: If ``fn`` is not callable.
+        """
+        if not callable(fn):
+            raise TypeError("fn must be callable")
+        params = jax.tree.map(lambda x: x if _is_array(x) else None, fn)
+        static = jax.tree.map(lambda x: None if _is_array(x) else x, fn)
+        module = cls(static=static, in_ndim=in_ndim)
+        return module, module.init(params)
 
     def init(
         self,
