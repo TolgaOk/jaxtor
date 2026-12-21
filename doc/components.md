@@ -11,14 +11,14 @@ flowchart TB
         direction LR
         tabular["TabularEnv<br/>jaxdp MDP"]
         gymnax["GymnaxEnv<br/>pure JAX"]
-        mjx["MjxEnv<br/>MJX · XLA / Warp"]
+        mjnax["mjnax Env<br/>external · MuJoCo"]
         gym["GymEnv<br/>Gymnasium · EnvPool<br/>State: runtime handle · observations"]
     end
 
     env_api(["Env protocol<br/>init · reset · step · obs<br/>state: backend-specific"])
     tabular --> env_api
     gymnax --> env_api
-    mjx --> env_api
+    mjnax --> env_api
     gym --> env_api
 
     subgraph sampling["2 · SAMPLING | episode lifecycle"]
@@ -93,7 +93,7 @@ flowchart TB
     classDef data fill:#F2F4F7,stroke:#7C8798,color:#273444,stroke-width:1.2px;
     classDef consumer fill:#FFFFFF,stroke:#7C8798,color:#273444,stroke-width:1.2px,stroke-dasharray:5 3;
 
-    class tabular,gymnax,mjx,gym adapter;
+    class tabular,gymnax,mjnax,gym adapter;
     class env_api,mc_api,agent_api,imc_api,value_api protocol;
     class mc,vecmc sampler;
     class imc,roll interactionNode;

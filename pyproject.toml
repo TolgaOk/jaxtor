@@ -29,7 +29,7 @@ env = [
     "gymnax>=0.0.9",
     "jaxdp>=0.3.0,<0.4.0",
     "jaxtyping>=0.3.3",
-    "mujoco-mjx==3.5.0",
+    "mjnax>=0.2.0,<0.3",
 ]
 example = [
     "gymnasium[mujoco]>=1.2.3",
@@ -62,14 +62,10 @@ markers = [
     "integration: composes multiple Jaxtor components end to end",
     "statistical: marks tests as statistical (verify probabilistic properties)",
 ]
-filterwarnings = [
-    # Upstream mujoco-mjx 3.5.0 fluid model (Swimmer) uses the deprecated
-    # jax.numpy.clip positional args; nothing we can fix on our side.
-    "ignore:Passing arguments 'a', 'a_min' or 'a_max' to jax.numpy.clip is deprecated:DeprecationWarning",
-]
 
 [tool.ruff]
 line-length = 88
 
 [tool.uv.sources]
 jaxdp = { git = "https://github.com/TolgaOk/jaxdp", rev = "v0.3.0" }
+mjnax = { git = "https://github.com/TolgaOk/mjnax", rev = "56cf682e00f8cc65684ccb087abdb91d5b585786" }
