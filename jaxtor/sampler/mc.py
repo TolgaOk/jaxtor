@@ -2,7 +2,7 @@
 
 ``Mc`` turns an environment into a transition sampler::
 
-    mc = Mc(max_eps_len=500, env=env)
+    mc = Mc(env=env, max_eps_len=500)
     state = mc.init(key, env_state)
     transition, state = mc.sample(act, state)
 
@@ -52,8 +52,8 @@ class Mc[EnvS, Step: EnvStep]:
         transition: nobs, rew, term, trun
 
     Attributes:
-        max_eps_len: Maximum number of transitions in one episode.
         env: Environment implementing ``reset`` and non-autoreset ``step``.
+        max_eps_len: Maximum number of transitions in one episode.
 
     Public dataclasses:
         State: Environment, RNG, current observation, and episode index.
@@ -65,8 +65,8 @@ class Mc[EnvS, Step: EnvStep]:
         sample: Advance once and autoreset at an episode boundary.
     """
 
-    max_eps_len: int
     env: Env[EnvS, Step]
+    max_eps_len: int
 
     @dataclass
     class State[EnvData]:

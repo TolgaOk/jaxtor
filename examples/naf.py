@@ -278,7 +278,7 @@ agent_state: AgentState = agent.init(
 )
 
 
-mc = VecMc(mc=Mc(max_eps_len=cfg.max_eps_len, env=env))
+mc = VecMc(mc=Mc(env=env, max_eps_len=cfg.max_eps_len))
 behavior = OuActor(
     actor=agent,
     theta=cfg.noise_theta,
@@ -289,8 +289,8 @@ roll = Roll(imc=imc, seq_len=cfg.seq_len, seq_axis=1)
 
 
 rew_norm = RewardNorm(
-    gamma=cfg.gamma,
     stats=RunningStats(),
+    gamma=cfg.gamma,
     seq_axis=1,
     clip=10.0,
     enabled=cfg.norm_rew,
@@ -309,7 +309,7 @@ optim: Any = optax.chain(
 )
 
 
-eval_mc = VecMc(mc=Mc(max_eps_len=cfg.max_eps_len, env=eval_env))
+eval_mc = VecMc(mc=Mc(env=eval_env, max_eps_len=cfg.max_eps_len))
 eval_imc = Imc(agent=agent, mc=eval_mc)
 evaluator = McEval(imc=eval_imc, n_step=cfg.max_eps_len)
 evaluate = jax.jit(evaluator.evaluate)

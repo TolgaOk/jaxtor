@@ -4,7 +4,7 @@
 autoreset behavior to the same-step semantics expected by the sampler stack.
 
     env = make("Hopper-v5")
-    mc = VecMc(mc=Mc(max_eps_len=1_000, env=env))
+    mc = VecMc(mc=Mc(env=env, max_eps_len=1_000))
     state = mc.init(keys, jax.vmap(env.init)(keys))
     transition, state = mc.sample(act, state)
 """

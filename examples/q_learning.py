@@ -143,7 +143,7 @@ agent = Agent(
     epsilon=cfg.epsilon,
 )
 agent_state = agent.init(agent_key)
-mc = Mc(max_eps_len=env.config.max_eps_len, env=env)
+mc = Mc(env=env, max_eps_len=env.config.max_eps_len)
 imc = Imc(agent=agent, mc=mc)
 
 

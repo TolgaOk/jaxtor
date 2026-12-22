@@ -145,10 +145,10 @@ def train(cfg: Config) -> State:
     v = Value(net=v_net)
     pi = SoftmaxPolicy(logits=pi_net, nact=int(act_size))
     agent = ActorCritic(body=body, policy=pi, value=v)
-    mc = VecMc(mc=Mc(max_eps_len=cfg.max_eps_len, env=env))
+    mc = VecMc(mc=Mc(env=env, max_eps_len=cfg.max_eps_len))
     imc = Imc(agent=agent, mc=mc)
     roll = Roll(imc=imc, seq_len=cfg.seq_len, seq_axis=1)
-    rew_norm = RewardNorm(gamma=cfg.gamma, stats=RunningStats(), seq_axis=1, clip=10.0)
+    rew_norm = RewardNorm(stats=RunningStats(), gamma=cfg.gamma, seq_axis=1, clip=10.0)
     episode_stats = EpisodeStats(seq_axis=1)
     batches = Minibatches(count=cfg.n_batches, sample_ndim=2)
     optim: Any = optax.chain(

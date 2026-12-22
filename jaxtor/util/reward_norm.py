@@ -6,7 +6,7 @@ discounted return estimate, following Huang et al. (2022).
 Example:
     >>> from jaxtor.util import RunningStats
     >>> stats = RunningStats()
-    >>> norm = RewardNorm(gamma=0.99, clip=10.0, stats=stats, seq_axis=1)
+    >>> norm = RewardNorm(stats=stats, gamma=0.99, seq_axis=1, clip=10.0)
     >>> state = norm.init(batch_shape=(n_envs,))
     >>> norm_rewards, state = norm.update(rewards, dones, state)
 """
@@ -45,8 +45,8 @@ class RewardNorm[StatsS: Variance]:
         stats_state.var: jax.Array
 
     Attributes:
-        gamma: Discount factor for rolling return estimation.
         stats: Running-statistics component used for return normalization.
+        gamma: Discount factor for rolling return estimation.
         seq_axis: Axis containing consecutive rewards.
         clip: If not None, clip normalized rewards to [-clip, clip].
         enabled: Whether normalization and statistics updates are active.
@@ -59,8 +59,8 @@ class RewardNorm[StatsS: Variance]:
         update: Normalize rewards and update rolling-return statistics.
     """
 
-    gamma: float
     stats: Stats[StatsS]
+    gamma: float
     seq_axis: int = 0
     clip: float | None = None
     enabled: bool = True
