@@ -15,7 +15,7 @@ OuActor:             observation -> correlated bounded action
 
 ## Action-value names
 
-`q` names action values in every form: `Q(s, .)` over a final action axis from `QValue`, or one `Q(s, a)` per pair from `QsaValue` and `Quad.q`.
+`q` names action values in every form: `Q(s, .)` over a final action axis from `QValue` and `Greedy.q`, or one `Q(s, a)` per pair from `QsaValue` and `Quad.q`.
 `Qsa` names the input signature: the component takes `(s, a)` directly.
 Continuous-action critics commonly use this signature, but it does not require a continuous action space.
 
@@ -51,6 +51,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `SoftmaxPolicy` | Features and a logits transform. | A `Softmax` distribution. |
 | `NormalPolicy` | Features and location and log-scale transforms. | A diagonal `Normal` distribution. |
 | `QuadPolicy` | Features and value, location, and precision transforms. | `Quad` quadratic action values. |
+| `GreedyPolicy` | Features, a transform ending in finite-action values, and an exploration probability in its state. | A `Greedy` policy. |
 
 ### Policy objects
 
@@ -59,6 +60,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `Softmax` | Logits; a key for `sample` or action for `evaluate`. | A finite action, mode, or `Evaluation`. |
 | `Normal` | Location and log scale; a key or continuous action. | A vector action, mode, or `Evaluation`. |
 | `Quad` | Values, greedy actions, and precisions; an action for `q`. | `Q(s, a)` through `q`, `V(s)` as `v`, or the greedy action through `mode`. |
+| `Greedy` | Finite-action values and an exploration probability; a key for `sample`. | An epsilon-greedy action, the greedy action through `mode`, or `Q(s, .)` as `q`. |
 | `Evaluation` | Log-probability and entropy arrays. | A methodless result containing `logp` and `entropy`. |
 
 ### State helpers

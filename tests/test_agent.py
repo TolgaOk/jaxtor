@@ -1,5 +1,6 @@
 """Tests for component-state composition and trainable partitions."""
 
+from dataclasses import replace
 from typing import Any
 
 import chex
@@ -11,6 +12,8 @@ from chex import dataclass
 from jaxtor.agent import (
     Actor,
     ActorCritic,
+    Greedy,
+    GreedyPolicy,
     Module,
     NormalPolicy,
     NormModel,
@@ -442,6 +445,48 @@ def test_quad_policy_rejects_invalid_configuration(kwargs, message):
     config = {"actsize": 2, "eps": 1.0} | kwargs
     with pytest.raises(ValueError, match=message):
         QuadPolicy(value=CountedValue(), loc=ActionValues(), p=ActionValues(), **config)
+
+
+def test_greedy_policy_carries_q_and_reads_eps_from_state():
+    """Greedy acting uses the carried values; eps is replaceable state."""
+    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
+    head = GreedyPolicy(q=ActionValues())
+    obs = jnp.array([[0.5, 0.0], [-0.5, 0.0], [1.0, 0.0]])
+    actor = Actor(body=Body(), policy=head)
+    state = actor.init(jax.random.key(0), body=zero, policy=head.init(zero, eps=0.0))
+
+    greedy, applied = jax.jit(head.apply)(obs, state.policy)
+    act, acted = jax.jit(actor.act)(obs, state)
+    mode, _ = jax.jit(replace(actor, deterministic=True).act)(obs, state)
+    explore = replace(state, policy=replace(state.policy, eps=jnp.array(1.0)))
+    explored = jax.vmap(lambda key: actor.act(obs, replace(explore, key=key))[0])(
+        jax.random.split(jax.random.key(1), 64)
+    )
+
+    assert isinstance(greedy, Greedy)
+    assert jnp.array_equal(greedy.q, jnp.stack((obs[:, 0], -obs[:, 0]), axis=-1))
+    assert greedy.eps == 0
+    assert applied.q.count == 1
+    assert applied.eps == 0
+    assert jnp.array_equal(act, jnp.array([0, 1, 0]))
+    assert jnp.array_equal(mode, act)
+    assert acted.policy.q.count == 1
+    assert not jnp.array_equal(acted.key, state.key)
+    assert jnp.any(explored != act)
+
+
+def test_greedy_policy_rejects_misaligned_values():
+    """Action values must keep the feature leading axes."""
+
+    @dataclass
+    class Flat:
+        def apply(self, x, state):
+            return jnp.zeros(4), state
+
+    head = GreedyPolicy(q=Flat())
+
+    with pytest.raises(AssertionError):
+        head.apply(jnp.ones((2, 3)), head.init(None, eps=0.1))
 
 
 def test_normal_policy_threads_its_child_states():

@@ -1,6 +1,6 @@
-"""Policy heads and the distributions they produce.
+"""Policy heads and the policy objects they produce.
 
-A head maps features to a distribution, a parameter pytree whose operations
+A head maps features to a policy object, a parameter pytree whose operations
 are pure::
 
     pi = SoftmaxPolicy(logits=logit_net, nact=4)
@@ -399,3 +399,84 @@ class QuadPolicy[ValS, LocS, PS]:
             Quad(v=v, loc=loc, prec=jax.nn.softplus(raw_p) + self.eps),
             self.State(value=value, loc=loc_state, p=p_state),
         )
+
+
+@dataclass
+class Greedy:
+    """Epsilon-greedy policy over finite-action values.
+
+    Attributes:
+        q: Action values ``Q(s, .)``, shaped ``(..., nact)``.
+        eps: Probability of a uniform action, broadcastable to the leading axes.
+
+    Public methods:
+        sample: Draw an epsilon-greedy action.
+        mode: Return the highest-value action.
+    """
+
+    q: jax.Array
+    eps: jax.Array
+
+    def sample(self, key: jax.Array) -> jax.Array:
+        """Draw a uniform action with probability ``eps``, else the greedy one."""
+        explore_key, uniform_key = jax.random.split(key)
+        greedy = self.mode()
+        explore = jax.random.uniform(explore_key, greedy.shape) < self.eps
+        uniform = jax.random.randint(uniform_key, greedy.shape, 0, self.q.shape[-1])
+        return jnp.where(explore, uniform, greedy)
+
+    def mode(self) -> jax.Array:
+        """Return the highest-value action."""
+        return jnp.argmax(self.q, axis=-1)
+
+
+@dataclass
+class GreedyPolicy[QS]:
+    """Produce epsilon-greedy policies from finite-action values.
+
+    The exploration probability is state, so a script anneals it by replacing
+    ``eps``. The produced :class:`Greedy` carries ``q`` for learning targets.
+
+    Required protocols::
+
+        q.apply(feat, q_state) -> (q: jax.Array, q_state)
+
+    Attributes:
+        q: Transform producing ``Q(s, .)`` over a final action axis.
+
+    Public dataclasses:
+        State: Action-value state and exploration probability.
+
+    Public methods:
+        init: Store the action-value state and exploration probability.
+        apply: Produce :class:`Greedy`.
+    """
+
+    q: Transform[jax.Array, jax.Array, QS]
+
+    @dataclass
+    class State[QData]:
+        """Greedy-policy state.
+
+        Attributes:
+            q: Action-value-transform state.
+            eps: Probability of a uniform action.
+        """
+
+        q: QData
+        eps: jax.Array
+
+    def init(self, q: QS, eps: float | jax.Array) -> GreedyPolicy.State[QS]:
+        """Store the action-value state and exploration probability."""
+        return self.State(q=q, eps=jnp.asarray(eps, dtype=jnp.float32))
+
+    def apply(
+        self,
+        feat: jax.Array,
+        state: GreedyPolicy.State[QS],
+    ) -> tuple[Greedy, GreedyPolicy.State[QS]]:
+        """Produce one epsilon-greedy policy per feature vector."""
+        _assert_feature_array(feat)
+        q, q_state = self.q.apply(feat, state.q)
+        chex.assert_shape(q, (*feat.shape[:-1], None))
+        return Greedy(q=q, eps=state.eps), self.State(q=q_state, eps=state.eps)

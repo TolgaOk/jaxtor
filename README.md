@@ -73,6 +73,7 @@ Single-script implementations of common RL algorithms.
 - [`examples/reinforce.py`](examples/reinforce.py): REINFORCE on CartPole-v1 (`gymnax`)
 - [`examples/naf.py`](examples/naf.py): [NAF](https://arxiv.org/abs/1603.00748) on continuous-control environments (`gymnasium` or `envpool`)
 - [`examples/ppo.py`](examples/ppo.py): [PPO](https://arxiv.org/abs/1707.06347) on CartPole-v1 (`gymnax`)
+- [`examples/pqn.py`](examples/pqn.py): [PQN](https://arxiv.org/abs/2407.04811) on CartPole-v1 (`gymnax`)
 
 PPO keeps construction, its compiled update, and the run loop inside
 `train(Config(...))`. Importing the example does not create an environment.
