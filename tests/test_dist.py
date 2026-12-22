@@ -1,9 +1,10 @@
-"""Tests for pure action-distribution values."""
+"""Tests for pure policy-object values."""
 
 import jax
 import jax.numpy as jnp
+import pytest
 
-from jaxtor.agent import Normal, Softmax
+from jaxtor.agent import Greedy, Normal, Softmax
 
 
 def test_normal_sample_can_be_evaluated():
@@ -105,3 +106,35 @@ def test_softmax_supports_vmap_and_distribution_pytrees():
     )
 
     assert act.shape == (3,)
+
+
+def test_greedy_mode_and_exploration_extremes():
+    """Zero exploration acts greedily; full exploration reaches every action."""
+    q = jnp.array([[0.0, 3.0, 1.0], [2.0, -1.0, 0.0]])
+    keys = jax.random.split(jax.random.key(3), 256)
+
+    def sample(eps: jax.Array) -> jax.Array:
+        """Draw one batch of actions for every key."""
+        dist = Greedy(q=q, eps=eps)
+        return jax.vmap(dist.sample)(keys)
+
+    greedy = jax.jit(sample)(jnp.array(0.0))
+    uniform = jax.jit(sample)(jnp.array(1.0))
+    lanes = jax.jit(sample)(jnp.array([0.0, 1.0]))
+
+    assert jnp.array_equal(Greedy(q=q, eps=jnp.array(0.0)).mode(), jnp.array([1, 0]))
+    assert greedy.shape == (256, 2)
+    assert jnp.all(greedy == jnp.array([1, 0]))
+    assert set(jnp.unique(uniform).tolist()) == {0, 1, 2}
+    assert jnp.all(lanes[:, 0] == 1)
+    assert set(jnp.unique(lanes[:, 1]).tolist()) == {0, 1, 2}
+
+
+@pytest.mark.statistical
+def test_greedy_explores_at_its_rate():
+    """Non-greedy actions occur with probability eps (nact - 1) / nact."""
+    dist = Greedy(q=jnp.array([0.0, 1.0, 0.5, -1.0]), eps=jnp.array(0.3))
+
+    act = jax.jit(jax.vmap(dist.sample))(jax.random.split(jax.random.key(4), 20_000))
+
+    assert abs(float(jnp.mean(act != 1)) - 0.3 * 3 / 4) < 0.015
