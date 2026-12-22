@@ -1,12 +1,15 @@
-"""Probability-distribution values for action selection.
+"""Policy heads and the distributions they produce.
 
-Distributions are parameter pytrees, typically produced by policy heads. Their
-operations are pure and require no separate state::
+A head maps features to a distribution, a parameter pytree whose operations
+are pure::
 
-    dist = Categorical(logits=logits)
+    pi = CategoricalHead(n_actions=4, logits=logit_net)
+    pi_state = pi.init(logit_state)
+    dist, pi_state = pi.apply(features, pi_state)
     act = dist.sample(key)
     evaluation = dist.evaluate(act)
-    mode = dist.mode()
+
+The final input axis contains features; arbitrary leading axes are preserved.
 """
 
 from __future__ import annotations
@@ -14,12 +17,25 @@ from __future__ import annotations
 import math
 from typing import Protocol
 
+import chex
 import jax
 import jax.numpy as jnp
 import jax.scipy as jsp
 from chex import dataclass
 
 _LOG_TWO_PI = math.log(2.0 * math.pi)
+
+
+def _assert_feature_array(x: jax.Array) -> None:
+    """Require an array with a final feature axis."""
+    if x.ndim < 1:
+        raise ValueError("input must have a final feature axis")
+
+
+class Transform[In, Out, S](Protocol):
+    """Stateful transform consumed by policy heads."""
+
+    def apply(self, x: In, state: S, /) -> tuple[Out, S]: ...
 
 
 class Distribution[Act, Eval](Protocol):
@@ -213,3 +229,130 @@ class Categorical:
     def mode(self) -> jax.Array:
         """Return the highest-logit category."""
         return jnp.argmax(self.logits, axis=-1)
+
+
+@dataclass
+class CategoricalHead[LogitS]:
+    """Produce categorical policy distributions from feature vectors.
+
+    Required protocols::
+
+        logits.apply(features, logits_state) -> (logits: jax.Array, logits_state)
+
+    Attributes:
+        n_actions: Number of categorical actions.
+        logits: Transform producing unnormalized logits.
+
+    Public dataclasses:
+        State: Complete logits-transform state.
+
+    Public methods:
+        init: Store the initialized child state.
+        apply: Produce :class:`Categorical`.
+    """
+
+    n_actions: int
+    logits: Transform[jax.Array, jax.Array, LogitS]
+
+    @dataclass
+    class State[LogitData]:
+        """Categorical-head state.
+
+        Attributes:
+            logits: Logit-transform state.
+        """
+
+        logits: LogitData
+
+    def __post_init__(self) -> None:
+        """Validate the action count."""
+        if self.n_actions < 1:
+            raise ValueError("n_actions must be positive")
+
+    def init(self, logits: LogitS) -> CategoricalHead.State[LogitS]:
+        """Store the initialized child state."""
+        return self.State(logits=logits)
+
+    def apply(
+        self,
+        features: jax.Array,
+        state: CategoricalHead.State[LogitS],
+    ) -> tuple[Categorical, CategoricalHead.State[LogitS]]:
+        """Produce one categorical distribution per feature vector."""
+        _assert_feature_array(features)
+        logits, logits_state = self.logits.apply(features, state.logits)
+        chex.assert_shape(logits, (*features.shape[:-1], self.n_actions))
+        return Categorical(logits=logits), self.State(logits=logits_state)
+
+
+@dataclass
+class DiagNormalHead[LocS, LogScaleS]:
+    """Produce diagonal-Normal policy distributions from feature vectors.
+
+    Required protocols::
+
+        loc.apply(features, loc_state) -> (location: jax.Array, loc_state)
+        log_scale.apply(features, log_scale_state)
+            -> (log_scale: jax.Array, log_scale_state)
+
+    Attributes:
+        act_size: Size of the vector-valued action event.
+        loc: Transform producing distribution locations.
+        log_scale: Transform producing log standard deviations.
+
+    Public dataclasses:
+        State: Complete child-state tree.
+
+    Public methods:
+        init: Combine initialized child states.
+        apply: Produce :class:`DiagNormal`.
+    """
+
+    act_size: int
+    loc: Transform[jax.Array, jax.Array, LocS]
+    log_scale: Transform[jax.Array, jax.Array, LogScaleS]
+
+    @dataclass
+    class State[LocData, LogScaleData]:
+        """Diagonal-Normal-head child-state tree.
+
+        Attributes:
+            loc: Location-transform state.
+            log_scale: Log-scale-transform state.
+        """
+
+        loc: LocData
+        log_scale: LogScaleData
+
+    def __post_init__(self) -> None:
+        """Validate the action-event size."""
+        if self.act_size < 1:
+            raise ValueError("act_size must be positive")
+
+    def init(
+        self,
+        loc: LocS,
+        log_scale: LogScaleS,
+    ) -> DiagNormalHead.State[LocS, LogScaleS]:
+        """Combine initialized child states."""
+        return self.State(loc=loc, log_scale=log_scale)
+
+    def apply(
+        self,
+        features: jax.Array,
+        state: DiagNormalHead.State[LocS, LogScaleS],
+    ) -> tuple[DiagNormal, DiagNormalHead.State[LocS, LogScaleS]]:
+        """Produce one diagonal-Normal distribution per feature vector."""
+        _assert_feature_array(features)
+        loc, loc_state = self.loc.apply(features, state.loc)
+        log_scale, log_scale_state = self.log_scale.apply(
+            features,
+            state.log_scale,
+        )
+        shape = (*features.shape[:-1], self.act_size)
+        chex.assert_shape(loc, shape)
+        chex.assert_shape(log_scale, shape)
+        return (
+            DiagNormal(loc=loc, log_scale=log_scale),
+            self.State(loc=loc_state, log_scale=log_scale_state),
+        )
