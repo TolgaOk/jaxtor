@@ -1,4 +1,4 @@
-"""Structural actor, actor-critic, and quadratic agent components.
+"""Structural actor and actor-critic agent components.
 
 Each component stores child transforms as configuration and threads their
 dynamic states through a nested ``State`` pytree::
@@ -11,11 +11,6 @@ dynamic states through a nested ``State`` pytree::
 Actor-critic agents expose separate value and joint value-policy endpoints::
 
     value_policy, state = agent.vpi(obs, state)
-    value, state = agent.v(obs, state)
-
-Quadratic agents expose value and action-value endpoints::
-
-    q, state = agent.q(obs, act, state)
     value, state = agent.v(obs, state)
 
 ``OuActor`` adds temporal exploration by wrapping action selection::
@@ -367,129 +362,3 @@ class ActorCritic[Obs, Feat, Policy, BodyS, PiS, ValS]:
         dist, policy = self.policy.apply(feat, state.policy)
         act, key = _select(dist, state.key, self.deterministic)
         return act, replace(state, body=body, policy=policy, key=key)
-
-
-@dataclass
-class Quadratic[Obs, Feat, BodyS, ValS, LocS, PS]:
-    """Compose a diagonal quadratic action-value agent.
-
-    The agent parameterizes
-
-    .. code-block:: text
-
-        mu(s) = loc(s)
-        d(s) = softplus(raw_p(s)) + eps
-        P(s) = diag(d(s))
-        A(s, a) = -1/2 (a - mu(s))^T P(s) (a - mu(s))
-        Q(s, a) = V(s) + A(s, a)
-
-    Required protocols::
-
-        body.apply(obs, body_state) -> (feat, body_state)
-        value.apply(feat, value_state) -> (value, value_state)
-        loc.apply(feat, loc_state) -> (location, loc_state)
-        p.apply(feat, p_state) -> (raw_precision, p_state)
-
-    Attributes:
-        act_size: Size of the continuous action vector.
-        body: Transform mapping observations to common features.
-        value: Transform producing ``V(s)``.
-        loc: Transform producing action locations.
-        p: Transform producing unconstrained diagonal precisions.
-        eps: Positive floor applied to transformed precisions.
-
-    Public dataclasses:
-        State: Complete child-state tree.
-
-    Public methods:
-        init: Combine initialized children.
-        q: Evaluate ``Q(s, a)``.
-        v: Evaluate ``V(s)`` without evaluating action-dependent heads.
-        act: Select the maximizing action without evaluating ``V(s)`` or ``P(s)``.
-    """
-
-    act_size: int
-    body: Transform[Obs, Feat, BodyS]
-    value: Transform[Feat, jax.Array, ValS]
-    loc: Transform[Feat, jax.Array, LocS]
-    p: Transform[Feat, jax.Array, PS]
-    eps: float = 1.0
-
-    @dataclass
-    class State[BodyData, ValData, LocData, PData]:
-        """Body, value, location, and precision child states.
-
-        Attributes:
-            body: Body-transform state.
-            v: Value-head state.
-            loc: Location-head state.
-            p: Precision-head state.
-        """
-
-        body: BodyData
-        v: ValData
-        loc: LocData
-        p: PData
-
-    def __post_init__(self) -> None:
-        """Validate the action size and precision floor."""
-        if self.act_size < 1:
-            raise ValueError("act_size must be positive")
-        if self.eps <= 0:
-            raise ValueError("eps must be positive")
-
-    def init(
-        self,
-        body: BodyS,
-        v: ValS,
-        loc: LocS,
-        p: PS,
-    ) -> Quadratic.State[BodyS, ValS, LocS, PS]:
-        """Combine initialized child states."""
-        return self.State(body=body, v=v, loc=loc, p=p)
-
-    def q(
-        self,
-        obs: Obs,
-        act: jax.Array,
-        state: Quadratic.State[BodyS, ValS, LocS, PS],
-    ) -> tuple[jax.Array, Quadratic.State[BodyS, ValS, LocS, PS]]:
-        """Evaluate ``Q(s, a)`` and advance every required child state."""
-        feat, body = self.body.apply(obs, state.body)
-        value, v = self.value.apply(feat, state.v)
-        loc, loc_state = self.loc.apply(feat, state.loc)
-        raw_p, p_state = self.p.apply(feat, state.p)
-        chex.assert_shape(act, (*act.shape[:-1], self.act_size))
-        chex.assert_equal_shape([act, loc, raw_p])
-        chex.assert_shape(value, loc.shape[:-1])
-        diagonal = jax.nn.softplus(raw_p) + self.eps
-        q = value - 0.5 * jnp.sum(diagonal * (act - loc) ** 2, axis=-1)
-        chex.assert_equal_shape([value, q])
-        return q, replace(
-            state,
-            body=body,
-            v=v,
-            loc=loc_state,
-            p=p_state,
-        )
-
-    def v(
-        self,
-        obs: Obs,
-        state: Quadratic.State[BodyS, ValS, LocS, PS],
-    ) -> tuple[jax.Array, Quadratic.State[BodyS, ValS, LocS, PS]]:
-        """Evaluate ``V(s)`` without evaluating location or precision heads."""
-        feat, body = self.body.apply(obs, state.body)
-        value, v = self.value.apply(feat, state.v)
-        return value, replace(state, body=body, v=v)
-
-    def act(
-        self,
-        obs: Obs,
-        state: Quadratic.State[BodyS, ValS, LocS, PS],
-    ) -> tuple[jax.Array, Quadratic.State[BodyS, ValS, LocS, PS]]:
-        """Select the maximizing action without evaluating value or precision."""
-        feat, body = self.body.apply(obs, state.body)
-        loc, loc_state = self.loc.apply(feat, state.loc)
-        chex.assert_shape(loc, (*loc.shape[:-1], self.act_size))
-        return loc, replace(state, body=body, loc=loc_state)

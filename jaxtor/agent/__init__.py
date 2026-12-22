@@ -3,12 +3,6 @@
 from jaxtor.agent.agent import Actor as Actor
 from jaxtor.agent.agent import ActorCritic as ActorCritic
 from jaxtor.agent.agent import OuActor as OuActor
-from jaxtor.agent.agent import Quadratic as Quadratic
-from jaxtor.agent.inference import QNextVInference as QNextVInference
-from jaxtor.agent.inference import QVAgent as QVAgent
-from jaxtor.agent.inference import ValuePolicy as ValuePolicy
-from jaxtor.agent.inference import VPiAgent as VPiAgent
-from jaxtor.agent.inference import VPiNextVInference as VPiNextVInference
 from jaxtor.agent.model import Function as Function
 from jaxtor.agent.model import Module as Module
 from jaxtor.agent.model import Normalizer as Normalizer

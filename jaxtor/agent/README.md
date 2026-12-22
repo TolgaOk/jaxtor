@@ -11,7 +11,6 @@ Value:               features    -> V(s)
 SoftmaxPolicy:       features    -> softmax distribution
 ActorCritic:         observation -> {V(s), distribution}
 OuActor:             observation -> correlated bounded action
-VPiNextVInference:   sequence    -> {V(s_t), pi(s_t), V(s_{t+1})}
 ```
 
 ## Action-value names
@@ -42,7 +41,6 @@ Continuous-action critics commonly use this signature, but it does not require a
 | --- | --- | --- |
 | `Actor` | An observation body and policy head. | A policy through `pi`, or a selected action. |
 | `ActorCritic` | An observation body, policy head, and value head. | `ValuePolicy(v, pi)` through `vpi`, a value through `v`, or a selected action. |
-| `Quadratic` | An observation body plus value, location, and precision heads. | An evaluated value through `v`, `Q(s, a)` through `q`, or the maximizing action. |
 | `OuActor` | An action-selecting actor, key, and initial action-shaped noise. | A bounded action with temporally correlated exploration and nested state. |
 
 ### Heads
@@ -65,13 +63,6 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `Quad` | Values, greedy actions, and precisions; an action for `q`. | `Q(s, a)` through `q`, `V(s)` as `v`, or the greedy action through `mode`. |
 | `Evaluation` | Log-probability and entropy arrays. | A methodless result containing `logp` and `entropy`. |
 
-### Sequence inference
-
-| Component | Requires | Produces |
-| --- | --- | --- |
-| `VPiNextVInference` | A sequence with `obs`, `nobs`, `term`, and `trun`; an agent providing `vpi` and `v`. | `Inference(v_tm1, pi_tm1, v_t)` for policy-gradient returns. |
-| `QNextVInference` | A sequence with actions; an agent providing `q` and `v`. | `Inference(q_t, v_t)` for RLax off-policy returns. |
-
 ### State helpers
 
 | Component | Requires | Produces |
@@ -88,8 +79,6 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `Function` | `In`. | `Out`. |
 | `Transform` | `In` and `State`. | `Out` and updated `State`. |
 | `Normalizer` | A value and normalization state. | A normalized value and state; `update` produces updated state. |
-| `VPiAgent` | Observations and agent state. | Values through `v`, or joint values and policies through `vpi`. |
-| `QVAgent` | Observations, actions, and agent state. | Action-values through `q`, or values through `v`. |
 
 ## Quickstart
 
@@ -122,12 +111,12 @@ value, state = agent.v(obs, state)
 action, state = agent.act(obs, state)
 ```
 
-Use `Quadratic` for a diagonal normalized advantage function:
+Use a deterministic `Actor` with `QuadPolicy` for a diagonal normalized advantage function:
 
 ```python
 action, state = agent.act(obs, state)
-value, state = agent.v(obs, state)
-q, state = agent.q(obs, action, state)
+quad, state = agent.pi(obs, state)
+q, value = quad.q(action), quad.v
 ```
 
 Wrap a deterministic agent when physical control benefits from persistent exploration:
@@ -144,17 +133,10 @@ action, state = behavior.act(obs, state)
 
 ### Semantic endpoints
 
-Agents expose the computations their algorithms request: `pi`, `v`, `q`, or a shared endpoint such as `vpi`.
-`act` evaluates only the dependencies required to select an action.
-Policy agents select a distribution sample or mode, while `Quadratic` selects its maximizing action.
+Agents expose the computations their algorithms request: `pi`, `v`, or a shared endpoint such as `vpi`.
+`act` evaluates only the dependencies required to select an action: a policy sample, or its mode when the agent is deterministic.
 
 ### Trainable state
 
 `Param` marks trainable leaves without changing their JAX behavior.
 `partition` returns complementary trainable and frozen trees, and `combine` reconstructs the complete state after an optimizer update.
-
-### Sequence inference
-
-The inference components replay an agent over observations collected by `Roll`.
-They return every stored successor value unchanged.
-The consuming RLax calculation owns terminal discounting.

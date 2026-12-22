@@ -7,7 +7,8 @@
     transition, state = imc.sample(state)
 
 The returned sample is produced by the Markov chain. Agent predictions needed
-for learning are replayed by a separate inference component.
+for learning are replayed by the training code through the agent's own
+endpoints, such as ``pi`` or ``vpi``.
 """
 
 from __future__ import annotations

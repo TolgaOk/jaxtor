@@ -18,7 +18,6 @@ from jaxtor.agent import (
     Quad,
     QuadPolicy,
     QsaValue,
-    Quadratic,
     QValue,
     Softmax,
     SoftmaxPolicy,
@@ -362,56 +361,6 @@ def test_q_heads_preserve_action_semantics_over_leading_axes():
     chex.assert_shape(selected, (2, 5))
     expected = jnp.concatenate((features, actions), axis=-1) @ jnp.arange(5.0) + 1
     assert jnp.allclose(selected, expected)
-
-
-def test_quadratic_agent_exposes_q_v_and_selective_acting():
-    """Quadratic evaluates Q or V directly while acting selects only mu."""
-    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
-    agent = Quadratic(
-        act_size=2,
-        body=Body(),
-        value=CountedValue(),
-        loc=ActionValues(),
-        p=ActionValues(),
-        eps=0.25,
-    )
-    state = agent.init(
-        body=zero,
-        v=zero,
-        loc=zero,
-        p=zero,
-    )
-    obs = jnp.arange(12, dtype=jnp.float32).reshape((2, 3, 2)) / 10
-    query_act = jnp.zeros_like(obs)
-
-    q, q_state = jax.jit(agent.q)(obs, query_act, state)
-    v, v_state = jax.jit(agent.v)(obs, state)
-    act, acted = jax.jit(agent.act)(obs, state)
-
-    chex.assert_shape(q, (2, 3))
-    chex.assert_shape(v, (2, 3))
-    chex.assert_shape(act, (2, 3, 2))
-    mu = jnp.stack((obs[..., 0], -obs[..., 0]), axis=-1)
-    diagonal = jax.nn.softplus(jnp.stack((obs[..., 0], -obs[..., 0]), axis=-1)) + 0.25
-    p = jnp.einsum("...i,ij->...ij", diagonal, jnp.eye(2))
-    delta = query_act - mu
-    assert jnp.allclose(
-        q, v - 0.5 * jnp.einsum("...i,...ij,...j->...", delta, p, delta)
-    )
-    assert jnp.all(jnp.linalg.eigvalsh(p) > 0)
-    chex.assert_trees_all_close(act, mu)
-    assert q_state.body.count == 1
-    assert q_state.v.count == 1
-    assert q_state.loc.count == 1
-    assert q_state.p.count == 1
-    assert v_state.body.count == 1
-    assert v_state.v.count == 1
-    assert v_state.loc.count == 0
-    assert v_state.p.count == 0
-    assert acted.body.count == 1
-    assert acted.v.count == 0
-    assert acted.loc.count == 1
-    assert acted.p.count == 0
 
 
 def test_quad_policy_gives_q_v_and_the_greedy_action():
