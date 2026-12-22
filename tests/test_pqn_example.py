@@ -1,4 +1,4 @@
-"""Exercise the PQN example's update against an independent Q(λ) calculation."""
+"""Exercise the PQN example's update and its value on an unending probe."""
 
 from __future__ import annotations
 
@@ -8,11 +8,13 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
+from chex import dataclass
 
 from jaxtor.agent import combine, partition
 from jaxtor.sampler import Roll
@@ -20,7 +22,7 @@ from jaxtor.sampler import Roll
 pytest.importorskip("equinox")
 optax = pytest.importorskip("optax")
 pytest.importorskip("rlax")
-pytest.importorskip("gymnax")
+gymnax = pytest.importorskip("jaxtor.env.gymnax")
 pytest.importorskip("tyro")
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "pqn.py"
@@ -36,6 +38,63 @@ def assert_same(actual, expected, *, exact=False):
             np.testing.assert_array_equal(a, b)
         else:
             np.testing.assert_allclose(a, b, rtol=2e-5, atol=2e-6)
+
+
+class Unending:
+    """Pay a unit reward forever; only the sampler's time limit ends episodes.
+
+    Correct truncation handling bootstraps every cut, so all action values
+    reach ``rew / (1 - gamma)``. Treating cuts as terminal stops far lower.
+    """
+
+    @dataclass
+    class Step:
+        """Unit-reward transition that never terminates."""
+
+        nobs: jax.Array
+        rew: jax.Array
+        term: jax.Array
+        trun: jax.Array
+
+    env = SimpleNamespace(
+        observation_space=lambda params: SimpleNamespace(shape=(1,)),
+        action_space=lambda params: SimpleNamespace(n=2),
+    )
+    params = None
+
+    def init(self, key):
+        """Return an empty state."""
+        return jnp.zeros(())
+
+    def reset(self, key, state):
+        """Observe the constant zero feature."""
+        return jnp.zeros(1), state
+
+    def step(self, key, act, state):
+        """Pay one and continue."""
+        step = self.Step(
+            nobs=jnp.zeros(1),
+            rew=jnp.array(1.0),
+            term=jnp.array(False),
+            trun=jnp.array(False),
+        )
+        return step, state
+
+
+def capture(monkeypatch):
+    """Record the compiled update and its closure without a public testing API."""
+    compiled = {}
+    jit = jax.jit
+
+    def wrap(fn, *args, **kwargs):
+        result = jit(fn, *args, **kwargs)
+        if fn.__name__ == "update":
+            compiled["update"] = result
+            compiled["components"] = inspect.getclosurevars(fn).nonlocals
+        return result
+
+    monkeypatch.setattr(jax, "jit", wrap)
+    return compiled
 
 
 def with_eps(sample, eps):
@@ -84,17 +143,7 @@ def recipe(monkeypatch):
         lr=0.05,
         max_grad_norm=0.1,
     )
-    compiled = {}
-    jit = jax.jit
-
-    def capture(fn, *args, **kwargs):
-        result = jit(fn, *args, **kwargs)
-        if fn.__name__ == "update":
-            compiled["update"] = result
-            compiled["components"] = inspect.getclosurevars(fn).nonlocals
-        return result
-
-    monkeypatch.setattr(jax, "jit", capture)
+    compiled = capture(monkeypatch)
     state = module["train"](cfg)
     return module, cfg, state, compiled["update"], compiled["components"]
 
@@ -213,3 +262,34 @@ def test_seed_replay_and_multiple_configs(capsys):
     assert not np.array_equal(
         jax.random.key_data(first.key), jax.random.key_data(other.key)
     )
+
+
+@pytest.mark.statistical
+def test_unending_probe_reaches_the_bootstrapped_value(monkeypatch):
+    """Cut-only episodes give Q = rew_scale / (1 - gamma), not the cut-off value."""
+    monkeypatch.setattr(gymnax, "make", lambda env_id: Unending())
+    module = runpy.run_path(str(EXAMPLE))
+    cfg = module["Config"](
+        n_iters=150,
+        n_envs=4,
+        n_eval_envs=1,
+        seq_len=16,
+        n_epochs=2,
+        n_batches=2,
+        hidden_size=16,
+        lr=3e-3,
+        gamma=0.9,
+        max_eps_len=5,
+        eval_freq=1_000,
+    )
+    compiled = capture(monkeypatch)
+    state = module["train"](cfg)
+    agent = compiled["components"]["agent"]
+
+    greedy, _ = agent.pi(jnp.zeros((1, 1)), state.sample.agent)
+
+    bootstrapped = cfg.rew_scale / (1 - cfg.gamma)
+    remaining = np.arange(1, cfg.max_eps_len + 1)
+    stopped = np.mean(cfg.rew_scale * (1 - cfg.gamma**remaining) / (1 - cfg.gamma))
+    assert stopped < 0.3 * bootstrapped
+    np.testing.assert_allclose(greedy.q, bootstrapped, rtol=0.1)
