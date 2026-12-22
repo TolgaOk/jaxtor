@@ -4,7 +4,8 @@ Each iteration collects a fixed sequence, computes off-policy Q(λ) targets
 once, and reuses the fixed batch for several optimization epochs. The
 configuration uses neither a replay buffer nor a target network.
 
-The `Quadratic` agent implements a diagonal normalized advantage function:
+A deterministic `Actor` with a `QuadPolicy` head implements a diagonal
+normalized advantage function:
 
     Q(s, a) = V(s) - 1/2 sum_i P_i(s) (a_i - mu_i(s))^2
     mu(s) = tanh(mu_net(s))
@@ -18,13 +19,14 @@ Components::
 
     Composition
     │
-    ├── agent: Quadratic
+    ├── agent: deterministic Actor
     │   ├── body: ObsNorm
     │   │   └── RunningStats
-    │   ├── value: Value
-    │   │   └── Equinox MLP
-    │   ├── loc: tanh-bounded Equinox MLP
-    │   └── p: Equinox MLP
+    │   └── policy: QuadPolicy
+    │       ├── value: Value
+    │       │   └── Equinox MLP
+    │       ├── loc: tanh-bounded Equinox MLP
+    │       └── p: Equinox MLP
     ├── behavior: OuActor
     │   └── agent
     ├── mc: VecMc
@@ -34,15 +36,13 @@ Components::
     │   └── Imc
     │       ├── behavior
     │       └── mc
-    ├── inference: QNextVInference
-    │   └── agent
     ├── rew_norm: RewardNorm
     │   └── RunningStats
     ├── stats: EpisodeStats
     ├── batches: Minibatches
     └── McEval
         └── Imc
-            ├── deterministic agent
+            ├── agent
             └── mc
 
 State::
@@ -87,11 +87,11 @@ import tyro
 from chex import dataclass
 
 from jaxtor.agent import (
+    Actor,
     Function,
     Module,
     OuActor,
-    Quadratic,
-    QNextVInference,
+    QuadPolicy,
     Value,
     combine,
     partition,
@@ -166,9 +166,8 @@ class Metrics:
 
 
 type NetState = Module.State[jax.Array]
-type AgentState = Quadratic.State[
-    ObsNorm.State, Value.State[NetState], NetState, NetState
-]
+type PolicyState = QuadPolicy.State[Value.State[NetState], NetState, NetState]
+type AgentState = Actor.State[ObsNorm.State, PolicyState]
 type BehaviorState = OuActor.State[AgentState]
 type RollState = Imc.State[Mc.State[Any], BehaviorState]
 
@@ -222,7 +221,7 @@ eval_env = make_env(cfg)
 if len(env.obs_shape) != 1 or len(env.act_shape) != 1:
     raise ValueError("NAF requires vector observations and continuous vector actions")
 obs_size = env.obs_shape[0]
-act_size = env.act_shape[0]
+actsize = env.act_shape[0]
 
 
 behavior_key, v_key, mu_key, p_key = jrd.split(agent_key, 4)
@@ -239,7 +238,7 @@ v, v_state = module(
 mu, mu_state = module(
     eqx.nn.MLP(
         in_size=obs_size,
-        out_size=act_size,
+        out_size=actsize,
         width_size=cfg.mu_width,
         depth=cfg.mu_depth,
         activation=jax.nn.tanh,
@@ -250,7 +249,7 @@ mu, mu_state = module(
 p, p_state = module(
     eqx.nn.MLP(
         in_size=obs_size,
-        out_size=act_size,
+        out_size=actsize,
         width_size=cfg.p_width,
         depth=cfg.p_depth,
         activation=jax.nn.tanh,
@@ -264,19 +263,18 @@ norm = ObsNorm(
     stats=RunningStats(clip=10.0),
     enabled=cfg.norm_obs,
 )
-agent = Quadratic(
-    act_size=act_size,
-    body=norm,
+pi = QuadPolicy(
     value=v_head,
     loc=mu,
     p=p,
+    actsize=actsize,
     eps=cfg.p_eps,
 )
+agent = Actor(body=norm, policy=pi, deterministic=True)
 agent_state: AgentState = agent.init(
+    jrd.fold_in(agent_key, 0),
     body=norm.init((obs_size,)),
-    v=v_head.init(v_state),
-    loc=mu_state,
-    p=p_state,
+    policy=pi.init(value=v_head.init(v_state), loc=mu_state, p=p_state),
 )
 
 
@@ -288,7 +286,6 @@ behavior = OuActor(
 )
 imc = Imc(agent=behavior, mc=mc)
 roll = Roll(imc=imc, seq_len=cfg.seq_len, seq_axis=1)
-inference = QNextVInference(agent=agent, seq_axis=1)
 
 
 rew_norm = RewardNorm(
@@ -334,11 +331,12 @@ def update(state: TrainState) -> tuple[Metrics, TrainState]:
         roll_state.agent.actor,
         body=norm.update(seq.obs, roll_state.agent.actor.body),
     )
-    infer = inference.apply(seq, agent_state)
+    quad_t, _ = agent.pi(seq.obs[:, 1:], agent_state)
+    successor, _ = agent.pi(seq.nobs, agent_state)
 
     ret = jax.vmap(q_lambda)(
-        infer.q_t,
-        infer.v_t,
+        quad_t.q(seq.act[:, 1:]),
+        successor.v,
         seq.rew,
         cfg.gamma * (~seq.term).astype(seq.rew.dtype),
         cfg.trace_lambda * (~done[:, :-1]).astype(seq.rew.dtype),
@@ -347,7 +345,8 @@ def update(state: TrainState) -> tuple[Metrics, TrainState]:
     parts = partition(agent_state)
 
     def loss(params: AgentState, batch: Batch) -> tuple[chex.Numeric, Metrics]:
-        q, _ = agent.q(batch.obs, batch.act, combine(params, parts.frozen))
+        quad, _ = agent.pi(batch.obs, combine(params, parts.frozen))
+        q = quad.q(batch.act)
         q_loss = jnp.mean((q - batch.ret) ** 2)
         return q_loss, Metrics(
             loss=q_loss,
@@ -406,7 +405,7 @@ def train() -> TrainState:
             ),
             behavior.init(
                 behavior_key,
-                jnp.zeros((cfg.n_envs, act_size)),
+                jnp.zeros((cfg.n_envs, actsize)),
                 agent_state,
             ),
         ),
