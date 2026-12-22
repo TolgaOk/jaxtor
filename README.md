@@ -8,7 +8,7 @@
 
 [![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-blue)](https://www.python.org)
 [![JAX 0.12+](https://img.shields.io/badge/JAX-0.12%2B-green)](https://github.com/jax-ml/jax)
-[![version](https://img.shields.io/badge/version-0.2.0-orange)](https://github.com/TolgaOk/jaxtor)
+![version](https://img.shields.io/badge/version-0.3.0-orange)
 
 Composable components for building reinforcement learning algorithms and experiments in <img src="https://raw.githubusercontent.com/jax-ml/jax/main/images/jax_logo_250px.png" height="16" alt="JAX" style="vertical-align: middle">.
 
@@ -23,13 +23,13 @@ Choose the installation option that matches your needs:
 
 ```bash
 # Core library
-uv add "jaxtor @ git+https://github.com/TolgaOk/jaxtor@v0.2.0"
+uv add "jaxtor @ git+https://github.com/TolgaOk/jaxtor"
 
 # Core library with all environment adapters
-uv add "jaxtor[env] @ git+https://github.com/TolgaOk/jaxtor@v0.2.0"
+uv add "jaxtor[env] @ git+https://github.com/TolgaOk/jaxtor"
 
 # Core library with the dependencies used by the examples
-uv add "jaxtor[example] @ git+https://github.com/TolgaOk/jaxtor@v0.2.0"
+uv add "jaxtor[example] @ git+https://github.com/TolgaOk/jaxtor"
 ```
 
 ## Usage
@@ -89,7 +89,7 @@ If you use `jaxtor` in your research, please cite:
   author  = {Tolga Ok},
   title   = {{Jaxtor}: A composable component library for reinforcement learning experiments},
   year    = {2026},
-  version = {0.2.0},
+  version = {0.3.0},
   url     = {https://github.com/TolgaOk/jaxtor},
 }
 ```
