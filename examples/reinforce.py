@@ -11,7 +11,7 @@ Components::
     │
     ├── agent: Actor
     │   ├── body: Module(Linear → tanh)
-    │   └── policy: CategoricalHead
+    │   └── policy: SoftmaxPolicy
     │       └── Module(Linear logits)
     ├── mc: VecMc
     │   └── Mc
@@ -63,10 +63,10 @@ import tyro
 from chex import dataclass
 
 from jaxtor.agent import (
-    CategoricalHead,
+    Actor,
     Function,
     Module,
-    Actor,
+    SoftmaxPolicy,
     combine,
     partition,
 )
@@ -115,7 +115,7 @@ class Metrics:
 
 
 type ModuleState = Module.State[jax.Array]
-type PiState = CategoricalHead.State[ModuleState]
+type PiState = SoftmaxPolicy.State[ModuleState]
 type AgentState = Actor.State[ModuleState, PiState]
 type RollState = Imc.State[Mc.State[gymnax.GymnaxEnv.State], AgentState]
 
@@ -161,7 +161,7 @@ body_net, body_net_state = module(
 pi_net, pi_net_state = module(eqx.nn.Linear(cfg.hidden_size, int(act_size), key=pi_key))
 
 
-pi = CategoricalHead(n_actions=int(act_size), logits=pi_net)
+pi = SoftmaxPolicy(logits=pi_net, nact=int(act_size))
 agent = Actor(body=body_net, policy=pi)
 agent_state = agent.init(
     act_key,

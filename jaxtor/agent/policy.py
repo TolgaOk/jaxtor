@@ -3,9 +3,9 @@
 A head maps features to a distribution, a parameter pytree whose operations
 are pure::
 
-    pi = CategoricalHead(n_actions=4, logits=logit_net)
+    pi = SoftmaxPolicy(logits=logit_net, nact=4)
     pi_state = pi.init(logit_state)
-    dist, pi_state = pi.apply(features, pi_state)
+    dist, pi_state = pi.apply(feat, pi_state)
     act = dist.sample(key)
     evaluation = dist.evaluate(act)
 
@@ -37,14 +37,6 @@ class Transform[In, Out, S](Protocol):
     def apply(self, x: In, state: S, /) -> tuple[Out, S]: ...
 
 
-class Distribution[Act, Eval](Protocol):
-    """Pure action distribution."""
-
-    def sample(self, key: jax.Array) -> Act: ...
-    def evaluate(self, act: Act) -> Eval: ...
-    def mode(self) -> Act: ...
-
-
 @dataclass
 class Evaluation:
     """Distribution statistics evaluated for a supplied action.
@@ -59,7 +51,7 @@ class Evaluation:
 
 
 @dataclass
-class DiagNormal:
+class Normal:
     """Diagonal Normal distribution over one vector-valued event axis.
 
     Attributes:
@@ -117,8 +109,8 @@ class DiagNormal:
 
 
 @dataclass
-class Categorical:
-    """Categorical distribution over the final logits axis.
+class Softmax:
+    """Softmax (categorical) distribution over the final logits axis.
 
     Attributes:
         logits: Unnormalized logits, shaped ``(..., n_categories)``.
@@ -165,31 +157,31 @@ class Categorical:
 
 
 @dataclass
-class CategoricalHead[LogitS]:
-    """Produce categorical policy distributions from feature vectors.
+class SoftmaxPolicy[LogitS]:
+    """Produce softmax policy distributions from feature vectors.
 
     Required protocols::
 
-        logits.apply(features, logits_state) -> (logits: jax.Array, logits_state)
+        logits.apply(feat, logits_state) -> (logits: jax.Array, logits_state)
 
     Attributes:
-        n_actions: Number of categorical actions.
         logits: Transform producing unnormalized logits.
+        nact: Number of actions.
 
     Public dataclasses:
         State: Complete logits-transform state.
 
     Public methods:
         init: Store the initialized child state.
-        apply: Produce :class:`Categorical`.
+        apply: Produce :class:`Softmax`.
     """
 
-    n_actions: int
     logits: Transform[jax.Array, jax.Array, LogitS]
+    nact: int
 
     @dataclass
     class State[LogitData]:
-        """Categorical-head state.
+        """Softmax-head state.
 
         Attributes:
             logits: Logit-transform state.
@@ -199,51 +191,51 @@ class CategoricalHead[LogitS]:
 
     def __post_init__(self) -> None:
         """Validate the action count."""
-        if self.n_actions < 1:
-            raise ValueError("n_actions must be positive")
+        if self.nact < 1:
+            raise ValueError("nact must be positive")
 
-    def init(self, logits: LogitS) -> CategoricalHead.State[LogitS]:
+    def init(self, logits: LogitS) -> SoftmaxPolicy.State[LogitS]:
         """Store the initialized child state."""
         return self.State(logits=logits)
 
     def apply(
         self,
-        features: jax.Array,
-        state: CategoricalHead.State[LogitS],
-    ) -> tuple[Categorical, CategoricalHead.State[LogitS]]:
+        feat: jax.Array,
+        state: SoftmaxPolicy.State[LogitS],
+    ) -> tuple[Softmax, SoftmaxPolicy.State[LogitS]]:
         """Produce one categorical distribution per feature vector."""
-        _assert_feature_array(features)
-        logits, logits_state = self.logits.apply(features, state.logits)
-        chex.assert_shape(logits, (*features.shape[:-1], self.n_actions))
-        return Categorical(logits=logits), self.State(logits=logits_state)
+        _assert_feature_array(feat)
+        logits, logits_state = self.logits.apply(feat, state.logits)
+        chex.assert_shape(logits, (*feat.shape[:-1], self.nact))
+        return Softmax(logits=logits), self.State(logits=logits_state)
 
 
 @dataclass
-class DiagNormalHead[LocS, LogScaleS]:
+class NormalPolicy[LocS, LogScaleS]:
     """Produce diagonal-Normal policy distributions from feature vectors.
 
     Required protocols::
 
-        loc.apply(features, loc_state) -> (location: jax.Array, loc_state)
-        log_scale.apply(features, log_scale_state)
+        loc.apply(feat, loc_state) -> (location: jax.Array, loc_state)
+        log_scale.apply(feat, log_scale_state)
             -> (log_scale: jax.Array, log_scale_state)
 
     Attributes:
-        act_size: Size of the vector-valued action event.
         loc: Transform producing distribution locations.
         log_scale: Transform producing log standard deviations.
+        actsize: Size of the vector-valued action event.
 
     Public dataclasses:
         State: Complete child-state tree.
 
     Public methods:
         init: Combine initialized child states.
-        apply: Produce :class:`DiagNormal`.
+        apply: Produce :class:`Normal`.
     """
 
-    act_size: int
     loc: Transform[jax.Array, jax.Array, LocS]
     log_scale: Transform[jax.Array, jax.Array, LogScaleS]
+    actsize: int
 
     @dataclass
     class State[LocData, LogScaleData]:
@@ -259,33 +251,33 @@ class DiagNormalHead[LocS, LogScaleS]:
 
     def __post_init__(self) -> None:
         """Validate the action-event size."""
-        if self.act_size < 1:
-            raise ValueError("act_size must be positive")
+        if self.actsize < 1:
+            raise ValueError("actsize must be positive")
 
     def init(
         self,
         loc: LocS,
         log_scale: LogScaleS,
-    ) -> DiagNormalHead.State[LocS, LogScaleS]:
+    ) -> NormalPolicy.State[LocS, LogScaleS]:
         """Combine initialized child states."""
         return self.State(loc=loc, log_scale=log_scale)
 
     def apply(
         self,
-        features: jax.Array,
-        state: DiagNormalHead.State[LocS, LogScaleS],
-    ) -> tuple[DiagNormal, DiagNormalHead.State[LocS, LogScaleS]]:
+        feat: jax.Array,
+        state: NormalPolicy.State[LocS, LogScaleS],
+    ) -> tuple[Normal, NormalPolicy.State[LocS, LogScaleS]]:
         """Produce one diagonal-Normal distribution per feature vector."""
-        _assert_feature_array(features)
-        loc, loc_state = self.loc.apply(features, state.loc)
+        _assert_feature_array(feat)
+        loc, loc_state = self.loc.apply(feat, state.loc)
         log_scale, log_scale_state = self.log_scale.apply(
-            features,
+            feat,
             state.log_scale,
         )
-        shape = (*features.shape[:-1], self.act_size)
+        shape = (*feat.shape[:-1], self.actsize)
         chex.assert_shape(loc, shape)
         chex.assert_shape(log_scale, shape)
         return (
-            DiagNormal(loc=loc, log_scale=log_scale),
+            Normal(loc=loc, log_scale=log_scale),
             self.State(loc=loc_state, log_scale=log_scale_state),
         )

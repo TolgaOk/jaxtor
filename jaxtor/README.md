@@ -2,10 +2,11 @@
 
 | Context | Components |
 | --- | --- |
-| Models | `Module`, `Model`, `NormModel` |
-| Heads | `VHead`, `QHead`, `QsaHead`, `CategoricalHead`, `DiagNormalHead` |
+| Models | `Module`, `NormModel` |
+| Value heads | `Value`, `QValue`, `QsaValue` |
+| Policy heads | `SoftmaxPolicy`, `NormalPolicy` |
 | Agents | `Actor`, `ActorCritic`, `Quadratic`, `OuActor` |
-| Distributions | `Categorical`, `DiagNormal`, `Normal`, `Evaluation` |
+| Distributions | `Softmax`, `Normal`, `Evaluation` |
 | Inference | `VPiNextVInference`, `QNextVInference` |
 | Environments | `GymEnv`, `GymnaxEnv`, `TabularEnv` |
 | Sampling | `Mc`, `VecMc`, `Imc`, `Roll`, `EpisodeStats`, `Sweep`, `ExpSweep` |

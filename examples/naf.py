@@ -21,7 +21,7 @@ Components::
     ├── agent: Quadratic
     │   ├── body: ObsNorm
     │   │   └── RunningStats
-    │   ├── value: VHead
+    │   ├── value: Value
     │   │   └── Equinox MLP
     │   ├── loc: tanh-bounded Equinox MLP
     │   └── p: Equinox MLP
@@ -92,7 +92,7 @@ from jaxtor.agent import (
     OuActor,
     Quadratic,
     QNextVInference,
-    VHead,
+    Value,
     combine,
     partition,
 )
@@ -167,7 +167,7 @@ class Metrics:
 
 type NetState = Module.State[jax.Array]
 type AgentState = Quadratic.State[
-    ObsNorm.State, VHead.State[NetState], NetState, NetState
+    ObsNorm.State, Value.State[NetState], NetState, NetState
 ]
 type BehaviorState = OuActor.State[AgentState]
 type RollState = Imc.State[Mc.State[Any], BehaviorState]
@@ -257,7 +257,7 @@ p, p_state = module(
         key=p_key,
     )
 )
-v_head = VHead(net=v)
+v_head = Value(net=v)
 
 
 norm = ObsNorm(

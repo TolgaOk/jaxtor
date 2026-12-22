@@ -191,8 +191,8 @@ class Actor[Obs, Feat, Policy, BodyS, PiS]:
 
     Required protocols::
 
-        body.apply(obs, body_state) -> (features, body_state)
-        policy.apply(features, policy_state) -> (distribution, policy_state)
+        body.apply(obs, body_state) -> (feat, body_state)
+        policy.apply(feat, policy_state) -> (distribution, policy_state)
         distribution.sample(key) -> action
         distribution.mode() -> action
 
@@ -243,8 +243,8 @@ class Actor[Obs, Feat, Policy, BodyS, PiS]:
         state: Actor.State[BodyS, PiS],
     ) -> tuple[Policy, Actor.State[BodyS, PiS]]:
         """Produce the policy distribution without selecting an action."""
-        features, body = self.body.apply(obs, state.body)
-        dist, policy = self.policy.apply(features, state.policy)
+        feat, body = self.body.apply(obs, state.body)
+        dist, policy = self.policy.apply(feat, state.policy)
         return dist, replace(state, body=body, policy=policy)
 
     def act(
@@ -267,9 +267,9 @@ class ActorCritic[Obs, Feat, Policy, BodyS, PiS, ValS]:
 
     Required protocols::
 
-        body.apply(obs, body_state) -> (features, body_state)
-        policy.apply(features, policy_state) -> (distribution, policy_state)
-        value.apply(features, value_state) -> (value, value_state)
+        body.apply(obs, body_state) -> (feat, body_state)
+        policy.apply(feat, policy_state) -> (distribution, policy_state)
+        value.apply(feat, value_state) -> (value, value_state)
         distribution.sample(key) -> action
         distribution.mode() -> action
 
@@ -339,8 +339,8 @@ class ActorCritic[Obs, Feat, Policy, BodyS, PiS, ValS]:
         state: ActorCritic.State[BodyS, PiS, ValS],
     ) -> tuple[jax.Array, ActorCritic.State[BodyS, PiS, ValS]]:
         """Produce state values without evaluating the policy head."""
-        features, body = self.body.apply(obs, state.body)
-        v, value = self.value.apply(features, state.value)
+        feat, body = self.body.apply(obs, state.body)
+        v, value = self.value.apply(feat, state.value)
         return v, replace(state, body=body, value=value)
 
     def vpi(
@@ -349,9 +349,9 @@ class ActorCritic[Obs, Feat, Policy, BodyS, PiS, ValS]:
         state: ActorCritic.State[BodyS, PiS, ValS],
     ) -> tuple[ActorCritic.ValuePolicy[Policy], ActorCritic.State[BodyS, PiS, ValS]]:
         """Produce state values and policies from one shared body application."""
-        features, body = self.body.apply(obs, state.body)
-        v, value = self.value.apply(features, state.value)
-        dist, policy = self.policy.apply(features, state.policy)
+        feat, body = self.body.apply(obs, state.body)
+        v, value = self.value.apply(feat, state.value)
+        dist, policy = self.policy.apply(feat, state.policy)
         return (
             self.ValuePolicy(v=v, pi=dist),
             replace(state, body=body, policy=policy, value=value),
@@ -363,8 +363,8 @@ class ActorCritic[Obs, Feat, Policy, BodyS, PiS, ValS]:
         state: ActorCritic.State[BodyS, PiS, ValS],
     ) -> tuple[Any, ActorCritic.State[BodyS, PiS, ValS]]:
         """Select an action without evaluating the value head."""
-        features, body = self.body.apply(obs, state.body)
-        dist, policy = self.policy.apply(features, state.policy)
+        feat, body = self.body.apply(obs, state.body)
+        dist, policy = self.policy.apply(feat, state.policy)
         act, key = _select(dist, state.key, self.deterministic)
         return act, replace(state, body=body, policy=policy, key=key)
 
@@ -385,10 +385,10 @@ class Quadratic[Obs, Feat, BodyS, ValS, LocS, PS]:
 
     Required protocols::
 
-        body.apply(obs, body_state) -> (features, body_state)
-        value.apply(features, value_state) -> (value, value_state)
-        loc.apply(features, loc_state) -> (location, loc_state)
-        p.apply(features, p_state) -> (raw_precision, p_state)
+        body.apply(obs, body_state) -> (feat, body_state)
+        value.apply(feat, value_state) -> (value, value_state)
+        loc.apply(feat, loc_state) -> (location, loc_state)
+        p.apply(feat, p_state) -> (raw_precision, p_state)
 
     Attributes:
         act_size: Size of the continuous action vector.
@@ -455,10 +455,10 @@ class Quadratic[Obs, Feat, BodyS, ValS, LocS, PS]:
         state: Quadratic.State[BodyS, ValS, LocS, PS],
     ) -> tuple[jax.Array, Quadratic.State[BodyS, ValS, LocS, PS]]:
         """Evaluate ``Q(s, a)`` and advance every required child state."""
-        features, body = self.body.apply(obs, state.body)
-        value, v = self.value.apply(features, state.v)
-        loc, loc_state = self.loc.apply(features, state.loc)
-        raw_p, p_state = self.p.apply(features, state.p)
+        feat, body = self.body.apply(obs, state.body)
+        value, v = self.value.apply(feat, state.v)
+        loc, loc_state = self.loc.apply(feat, state.loc)
+        raw_p, p_state = self.p.apply(feat, state.p)
         chex.assert_shape(act, (*act.shape[:-1], self.act_size))
         chex.assert_equal_shape([act, loc, raw_p])
         chex.assert_shape(value, loc.shape[:-1])
@@ -479,8 +479,8 @@ class Quadratic[Obs, Feat, BodyS, ValS, LocS, PS]:
         state: Quadratic.State[BodyS, ValS, LocS, PS],
     ) -> tuple[jax.Array, Quadratic.State[BodyS, ValS, LocS, PS]]:
         """Evaluate ``V(s)`` without evaluating location or precision heads."""
-        features, body = self.body.apply(obs, state.body)
-        value, v = self.value.apply(features, state.v)
+        feat, body = self.body.apply(obs, state.body)
+        value, v = self.value.apply(feat, state.v)
         return value, replace(state, body=body, v=v)
 
     def act(
@@ -489,7 +489,7 @@ class Quadratic[Obs, Feat, BodyS, ValS, LocS, PS]:
         state: Quadratic.State[BodyS, ValS, LocS, PS],
     ) -> tuple[jax.Array, Quadratic.State[BodyS, ValS, LocS, PS]]:
         """Select the maximizing action without evaluating value or precision."""
-        features, body = self.body.apply(obs, state.body)
-        loc, loc_state = self.loc.apply(features, state.loc)
+        feat, body = self.body.apply(obs, state.body)
+        loc, loc_state = self.loc.apply(feat, state.loc)
         chex.assert_shape(loc, (*loc.shape[:-1], self.act_size))
         return loc, replace(state, body=body, loc=loc_state)

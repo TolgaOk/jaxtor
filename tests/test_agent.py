@@ -11,16 +11,16 @@ from chex import dataclass
 from jaxtor.agent import (
     Actor,
     ActorCritic,
-    Categorical,
-    CategoricalHead,
-    DiagNormalHead,
     Module,
+    NormalPolicy,
     NormModel,
     Param,
+    QsaValue,
     Quadratic,
-    QHead,
-    QsaHead,
-    VHead,
+    QValue,
+    Softmax,
+    SoftmaxPolicy,
+    Value,
     combine,
     partition,
 )
@@ -88,7 +88,7 @@ class Body:
 
 
 @dataclass
-class Value:
+class CountedValue:
     """Value transform exposing whether acting evaluated an unused head."""
 
     def apply(self, x: jax.Array, state: Calls) -> tuple[jax.Array, Calls]:
@@ -107,11 +107,11 @@ class ActionValues:
 
 @dataclass
 class Policy:
-    """Categorical policy transform with an observable application count."""
+    """Softmax policy transform with an observable application count."""
 
-    def apply(self, x: jax.Array, state: Calls) -> tuple[Categorical, Calls]:
+    def apply(self, x: jax.Array, state: Calls) -> tuple[Softmax, Calls]:
         """Return a two-action policy and advance the count."""
-        return Categorical(logits=jnp.stack((x[..., 0], -x[..., 0]), axis=-1)), Calls(
+        return Softmax(logits=jnp.stack((x[..., 0], -x[..., 0]), axis=-1)), Calls(
             count=state.count + 1
         )
 
@@ -147,9 +147,9 @@ class StructuredPolicy:
         self,
         features: tuple[jax.Array, jax.Array],
         state: None,
-    ) -> tuple[Categorical, None]:
+    ) -> tuple[Softmax, None]:
         """Use both feature leaves as categorical logits."""
-        return Categorical(logits=jnp.stack(features, axis=-1)), state
+        return Softmax(logits=jnp.stack(features, axis=-1)), state
 
 
 def test_partition_selects_only_marked_parameters():
@@ -238,8 +238,8 @@ def test_actor_critic_composes_modules_and_preserves_leading_axes():
     body = Module(static=Dense(weight=None, bias=None))
     value_net = Module(static=Dense(weight=None, bias=None))
     logits_net = Module(static=Dense(weight=None, bias=None))
-    value = VHead(net=value_net)
-    policy = CategoricalHead(n_actions=4, logits=logits_net)
+    value = Value(net=value_net)
+    policy = SoftmaxPolicy(logits=logits_net, nact=4)
     agent = ActorCritic(body=body, policy=policy, value=value)
     state = agent.init(
         jax.random.key(0),
@@ -339,14 +339,14 @@ def test_q_heads_preserve_action_semantics_over_leading_axes():
     features = jnp.arange(30, dtype=jnp.float32).reshape((2, 5, 3))
     actions = jnp.ones((2, 5, 2))
     q_net = Module(static=Dense(weight=None, bias=None))
-    q = QHead(n_actions=4, net=q_net)
+    q = QValue(net=q_net, nact=4)
     q_state = q.init(
         q_net.init(
             Dense(weight=jnp.ones((3, 4)), bias=jnp.arange(4.0)),
         )
     )
     qsa_net = Module(static=ScalarDense(weight=None, bias=None))
-    qsa = QsaHead(value=qsa_net)
+    qsa = QsaValue(net=qsa_net)
     qsa_state = qsa.init(
         qsa_net.init(
             ScalarDense(weight=jnp.arange(5.0), bias=jnp.array(1.0)),
@@ -368,7 +368,7 @@ def test_quadratic_agent_exposes_q_v_and_selective_acting():
     agent = Quadratic(
         act_size=2,
         body=Body(),
-        value=Value(),
+        value=CountedValue(),
         loc=ActionValues(),
         p=ActionValues(),
         eps=0.25,
@@ -412,12 +412,12 @@ def test_quadratic_agent_exposes_q_v_and_selective_acting():
     assert acted.p.count == 0
 
 
-def test_diag_normal_head_threads_its_child_states():
+def test_normal_policy_threads_its_child_states():
     """Independent location and log-scale parameters produce a distribution."""
     features = jnp.ones((3, 2))
     loc_net = Module(static=Dense(weight=None, bias=None))
     scale_net = Module(static=Dense(weight=None, bias=None))
-    policy = DiagNormalHead(act_size=2, loc=loc_net, log_scale=scale_net)
+    policy = NormalPolicy(loc=loc_net, log_scale=scale_net, actsize=2)
     policy_state = policy.init(
         loc=loc_net.init(Dense(weight=jnp.eye(2), bias=jnp.zeros(2))),
         log_scale=scale_net.init(
@@ -437,7 +437,7 @@ def test_actor_critic_act_evaluates_only_action_dependencies():
     agent = ActorCritic(
         body=Body(),
         policy=Policy(),
-        value=Value(),
+        value=CountedValue(),
         deterministic=True,
     )
     state = agent.init(jax.random.key(0), body=zero, policy=zero, value=zero)

@@ -7,8 +7,8 @@ A parent accepts only the child capability it uses, then nests the child states 
 
 ```text
 Module:              array       -> features
-VHead:               features    -> V(s)
-CategoricalHead:     features    -> categorical distribution
+Value:               features    -> V(s)
+SoftmaxPolicy:       features    -> softmax distribution
 ActorCritic:         observation -> {V(s), distribution}
 OuActor:             observation -> correlated bounded action
 VPiNextVInference:   sequence    -> {V(s_t), pi(s_t), V(s_{t+1})}
@@ -49,18 +49,18 @@ Continuous-action critics commonly use this signature, but it does not require a
 
 | Component | Requires | Produces |
 | --- | --- | --- |
-| `VHead` | Features and a transform ending in one value. | `V(s)` with the feature axis removed. |
-| `QHead` | Features and a transform ending in `n_actions` values. | `Q(s, .)` over the final action axis. |
-| `QsaHead` | Features, actions with matching leading axes, and a scalar-value transform. | One `Q(s, a)` per input pair. |
-| `CategoricalHead` | Features and a logits transform. | A `Categorical` distribution. |
-| `DiagNormalHead` | Features and location and log-scale transforms. | A `DiagNormal` distribution. |
+| `Value` | Features and a transform ending in one value. | `V(s)` with the feature axis removed. |
+| `QValue` | Features and a transform ending in `nact` values. | `Q(s, .)` over the final action axis. |
+| `QsaValue` | Features, actions with matching leading axes, and a scalar-value transform. | One `Q(s, a)` per input pair. |
+| `SoftmaxPolicy` | Features and a logits transform. | A `Softmax` distribution. |
+| `NormalPolicy` | Features and location and log-scale transforms. | A diagonal `Normal` distribution. |
 
 ### Distributions
 
 | Component | Requires | Produces |
 | --- | --- | --- |
-| `Categorical` | Logits; a key for `sample` or action for `evaluate`. | A finite action, mode, or `Evaluation`. |
-| `DiagNormal` | Location and log scale; a key or continuous action. | A vector action, mode, or `Evaluation`. |
+| `Softmax` | Logits; a key for `sample` or action for `evaluate`. | A finite action, mode, or `Evaluation`. |
+| `Normal` | Location and log scale; a key or continuous action. | A vector action, mode, or `Evaluation`. |
 | `Evaluation` | Log-probability and entropy arrays. | A methodless result containing `logp` and `entropy`. |
 
 ### Sequence inference
@@ -86,7 +86,6 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `Function` | `In`. | `Out`. |
 | `Transform` | `In` and `State`. | `Out` and updated `State`. |
 | `Normalizer` | A value and normalization state. | A normalized value and state; `update` produces updated state. |
-| `Distribution` | A key for `sample` or action for `evaluate`. | An action, evaluation, or deterministic mode. |
 | `VPiAgent` | Observations and agent state. | Values through `v`, or joint values and policies through `vpi`. |
 | `QVAgent` | Observations, actions, and agent state. | Action-values through `q`, or values through `v`. |
 
@@ -95,9 +94,9 @@ Continuous-action critics commonly use this signature, but it does not require a
 Use `Actor` when acting requires only a policy:
 
 ```python
-from jaxtor.agent import Actor, CategoricalHead
+from jaxtor.agent import Actor, SoftmaxPolicy
 
-pi = CategoricalHead(n_actions=n_actions, logits=policy_net)
+pi = SoftmaxPolicy(logits=policy_net, nact=nact)
 agent = Actor(body=body, policy=pi)
 state = agent.init(key, body=body_state, policy=pi.init(policy_net_state))
 
@@ -108,12 +107,12 @@ action, state = agent.act(obs, state)
 Add a value head when the algorithm also predicts `V(s)`:
 
 ```python
-from jaxtor.agent import ActorCritic, CategoricalHead, VHead
+from jaxtor.agent import ActorCritic, SoftmaxPolicy, Value
 
 agent = ActorCritic(
     body=body,
-    policy=CategoricalHead(n_actions=n_actions, logits=policy_net),
-    value=VHead(net=value_net),
+    policy=SoftmaxPolicy(logits=policy_net, nact=nact),
+    value=Value(net=value_net),
 )
 
 value_policy, state = agent.vpi(obs, state)
@@ -135,7 +134,7 @@ Wrap a deterministic agent when physical control benefits from persistent explor
 from jaxtor.agent import OuActor
 
 behavior = OuActor(actor=deterministic_actor, sigma=0.1)
-state = behavior.init(key, jnp.zeros((n_envs, act_size)), agent_state)
+state = behavior.init(key, jnp.zeros((n_envs, actsize)), actor_state)
 action, state = behavior.act(obs, state)
 ```
 

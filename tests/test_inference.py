@@ -7,7 +7,7 @@ import pytest
 from chex import dataclass
 
 from jaxtor.agent import (
-    Categorical,
+    Softmax,
     QNextVInference,
     VPiNextVInference,
 )
@@ -18,7 +18,7 @@ class ValuePolicy:
     """Joint value and policy result used by ``VPiNextVInference``."""
 
     v: jax.Array
-    pi: Categorical
+    pi: Softmax
 
 
 @dataclass
@@ -41,7 +41,7 @@ class VPiAgent:
         value = obs[..., 0] * state.scale
         return ValuePolicy(
             v=value,
-            pi=Categorical(logits=jnp.stack((value, -value), axis=-1)),
+            pi=Softmax(logits=jnp.stack((value, -value), axis=-1)),
         ), state
 
 

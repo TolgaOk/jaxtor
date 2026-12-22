@@ -26,11 +26,11 @@ from chex import dataclass
 
 from jaxtor.agent import (
     ActorCritic,
-    CategoricalHead,
     Function,
     Module,
     NormModel,
-    VHead,
+    SoftmaxPolicy,
+    Value,
     combine,
     partition,
 )
@@ -142,8 +142,8 @@ def train(cfg: Config) -> State:
     )
     norm = ObsNorm(stats=RunningStats(clip=10.0))
     body = NormModel(norm=norm, model=body_net)
-    v = VHead(net=v_net)
-    pi = CategoricalHead(n_actions=int(act_size), logits=pi_net)
+    v = Value(net=v_net)
+    pi = SoftmaxPolicy(logits=pi_net, nact=int(act_size))
     agent = ActorCritic(body=body, policy=pi, value=v)
     mc = VecMc(mc=Mc(max_eps_len=cfg.max_eps_len, env=env))
     imc = Imc(agent=agent, mc=mc)

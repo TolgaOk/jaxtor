@@ -8,7 +8,7 @@ import jax.numpy as jnp
 import pytest
 from chex import dataclass
 
-from jaxtor.agent import Categorical, VPiNextVInference
+from jaxtor.agent import Softmax, VPiNextVInference
 from jaxtor.sampler import EpisodeStats, Imc, Mc, Roll
 
 pytestmark = pytest.mark.integration
@@ -65,7 +65,7 @@ class ValuePolicy:
     """Joint value and policy result replayed over collected transitions."""
 
     v: jax.Array
-    pi: Categorical
+    pi: Softmax
 
 
 _replayed: list[int] = []
@@ -101,7 +101,7 @@ class Agent:
         value = obs.astype(jnp.float32)
         return ValuePolicy(
             v=value,
-            pi=Categorical(logits=jnp.stack((value, -value), axis=-1)),
+            pi=Softmax(logits=jnp.stack((value, -value), axis=-1)),
         ), state
 
 
