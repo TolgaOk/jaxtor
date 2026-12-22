@@ -90,7 +90,7 @@ class QValue[NetS]:
 
     Required protocols::
 
-        net.apply(feat, net_state) -> (q_values: jax.Array, net_state)
+        net.apply(feat, net_state) -> (q: jax.Array, net_state)
 
     Attributes:
         net: Transform producing action-value vectors.

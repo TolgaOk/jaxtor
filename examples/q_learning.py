@@ -75,7 +75,7 @@ class Agent:
 
     Public methods:
         init: Initialize the Q-table and sampling key.
-        qvec: Return ``Q(s, .)`` for arbitrary state indices.
+        q: Return ``Q(s, .)`` for arbitrary state indices.
         act: Select an epsilon-greedy action.
     """
 
@@ -111,14 +111,14 @@ class Agent:
             q=jnp.zeros((self.action_size, self.state_size)),
         )
 
-    def qvec(self, obs: jax.Array, state: Agent.State) -> jax.Array:
+    def q(self, obs: jax.Array, state: Agent.State) -> jax.Array:
         """Return finite-action values for the supplied state indices."""
         return state.q[:, obs]
 
     def act(self, obs: jax.Array, state: Agent.State) -> tuple[jax.Array, Agent.State]:
         """Select an epsilon-greedy action and advance the sampling key."""
         key, random_key, explore_key = jrd.split(state.key, 3)
-        greedy = jnp.argmax(self.qvec(obs, state))
+        greedy = jnp.argmax(self.q(obs, state))
         random = jrd.randint(random_key, (), 0, self.action_size)
         act = jnp.where(jrd.uniform(explore_key) < self.epsilon, random, greedy)
         return act, replace(state, key=key)

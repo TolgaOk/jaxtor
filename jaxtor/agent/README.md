@@ -15,15 +15,8 @@ OuActor:             observation -> correlated bounded action
 
 ## Action-value names
 
-The names distinguish how an action-value is represented and evaluated.
-
-| Name | Meaning |
-| --- | --- |
-| `Qvec` | The finite-action vector `[Q(s, a_1), ..., Q(s, a_A)]`. |
-| `Q` / `q` | An evaluated scalar `Q(s, a)`, for example from `QsaValue` or `Quad.q`. |
-| `Qsa` | A model that takes `(s, a)` directly and returns `q`. |
-
-`Qsa` describes the input signature.
+`q` names action values in every form: `Q(s, .)` over a final action axis from `QValue`, or one `Q(s, a)` per pair from `QsaValue` and `Quad.q`.
+`Qsa` names the input signature: the component takes `(s, a)` directly.
 Continuous-action critics commonly use this signature, but it does not require a continuous action space.
 
 ## Components
