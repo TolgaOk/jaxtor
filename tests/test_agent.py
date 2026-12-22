@@ -14,7 +14,6 @@ from jaxtor.agent import (
     Categorical,
     CategoricalHead,
     DiagNormalHead,
-    Model,
     Module,
     NormModel,
     Param,
@@ -22,7 +21,6 @@ from jaxtor.agent import (
     QHead,
     QsaHead,
     VHead,
-    VQPi,
     combine,
     partition,
 )
@@ -414,8 +412,8 @@ def test_quadratic_agent_exposes_q_v_and_selective_acting():
     assert acted.p.count == 0
 
 
-def test_diag_normal_head_and_model_thread_their_child_states():
-    """Independent policy parameters and sequential model children both advance."""
+def test_diag_normal_head_threads_its_child_states():
+    """Independent location and log-scale parameters produce a distribution."""
     features = jnp.ones((3, 2))
     loc_net = Module(static=Dense(weight=None, bias=None))
     scale_net = Module(static=Dense(weight=None, bias=None))
@@ -426,17 +424,11 @@ def test_diag_normal_head_and_model_thread_their_child_states():
             Dense(weight=jnp.zeros((2, 2)), bias=jnp.full(2, -0.5))
         ),
     )
-    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
-    model = Model(body=Body(), head=ActionValues())
 
     pi, _ = jax.jit(policy.apply)(features, policy_state)
-    output, state = jax.jit(model.apply)(features, model.init(zero, zero))
 
     chex.assert_shape(pi.loc, (3, 2))
     chex.assert_shape(pi.log_scale, (3, 2))
-    chex.assert_shape(output, (3, 2))
-    assert state.body.count == 1
-    assert state.head.count == 1
 
 
 def test_actor_critic_act_evaluates_only_action_dependencies():
@@ -486,33 +478,3 @@ def test_actor_critic_forwards_structured_observations_and_features():
 
     assert jnp.array_equal(value_policy.v, jnp.array([3.0, 4.0]))
     assert jnp.array_equal(act, jnp.array([0, 0]))
-
-
-def test_vqpi_act_skips_both_unused_value_heads():
-    """Acting through VQPi does not evaluate either V or Q predictions."""
-    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
-    agent = VQPi(
-        body=Body(),
-        value=Value(),
-        q_values=ActionValues(),
-        policy=Policy(),
-        deterministic=True,
-    )
-    state = agent.init(
-        jax.random.key(0),
-        body=zero,
-        v=zero,
-        q=zero,
-        pi=zero,
-    )
-
-    value_q_policy, applied = jax.jit(agent.vqpi)(jnp.ones((3, 2)), state)
-    _, acted = jax.jit(agent.act)(jnp.ones((3, 2)), state)
-
-    chex.assert_shape(value_q_policy.q, (3, 2))
-    assert applied.v.count == 1
-    assert applied.q.count == 1
-    assert acted.body.count == 1
-    assert acted.v.count == 0
-    assert acted.q.count == 0
-    assert acted.pi.count == 1

@@ -34,7 +34,6 @@ Continuous-action critics commonly use this signature, but it does not require a
 | Component | Requires | Produces |
 | --- | --- | --- |
 | `Module` | A partitioned array callable and an array input. | The callable output and parameter state. |
-| `Model` | `body: In -> Feat`, `head: Feat -> Pred`, and `In`. | `Pred` and nested body/head state. |
 | `NormModel` | A normalizer, `model: In -> Pred`, and `In`. | `Pred` and nested normalization/model state. |
 
 ### Agents
@@ -43,7 +42,6 @@ Continuous-action critics commonly use this signature, but it does not require a
 | --- | --- | --- |
 | `Actor` | An observation body and policy head. | A policy through `pi`, or a selected action. |
 | `ActorCritic` | An observation body, policy head, and value head. | `ValuePolicy(v, pi)` through `vpi`, a value through `v`, or a selected action. |
-| `VQPi` | An observation body, value head, finite-action Q head, and policy head. | `ValueQPolicy(v, q, pi)` through `vqpi`, or a selected action. |
 | `Quadratic` | An observation body plus value, location, and precision heads. | An evaluated value through `v`, `Q(s, a)` through `q`, or the maximizing action. |
 | `OuActor` | An action-selecting actor, key, and initial action-shaped noise. | A bounded action with temporally correlated exploration and nested state. |
 

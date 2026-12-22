@@ -1,10 +1,10 @@
 """Generic trainable transforms and state-tree composition.
 
-A body and head compose through the same explicit state interface::
+A partitioned callable becomes a transform with explicit parameter state::
 
-    model = Model(body=body, head=head)
-    state = model.init(body_state, head_state)
-    pred, state = model.apply(x, state)
+    module = Module(static=static)
+    state = module.init(params)
+    pred, state = module.apply(x, state)
 
 Trainable leaves can be separated without changing the state structure::
 
@@ -175,64 +175,9 @@ class Module[Out]:
 
 
 class Transform[In, Out, S](Protocol):
-    """Stateful transform consumed by :class:`Model`."""
+    """Stateful transform consumed by :class:`NormModel`."""
 
     def apply(self, x: In, state: S, /) -> tuple[Out, S]: ...
-
-
-@dataclass
-class Model[In, Feat, Pred, BodyS, HeadS]:
-    """Apply one feature transform followed by one prediction head.
-
-    Required protocols::
-
-        body.apply(input, body_state) -> (features, body_state)
-        head.apply(features, head_state) -> (prediction, head_state)
-
-    Attributes:
-        body: Transform mapping inputs to hidden representations.
-        head: Transform mapping hidden representations to predictions.
-
-    Public dataclasses:
-        State: Complete child-state tree.
-
-    Public methods:
-        init: Combine initialized child states.
-        apply: Produce predictions and advance child states.
-    """
-
-    body: Transform[In, Feat, BodyS]
-    head: Transform[Feat, Pred, HeadS]
-
-    @dataclass
-    class State[BodyData, HeadData]:
-        """Shared-body model child-state tree.
-
-        Attributes:
-            body: Body-transform state.
-            head: Prediction-head state.
-        """
-
-        body: BodyData
-        head: HeadData
-
-    def init(
-        self,
-        body: BodyS,
-        head: HeadS,
-    ) -> Model.State[BodyS, HeadS]:
-        """Combine initialized child states."""
-        return self.State(body=body, head=head)
-
-    def apply(
-        self,
-        x: In,
-        state: Model.State[BodyS, HeadS],
-    ) -> tuple[Pred, Model.State[BodyS, HeadS]]:
-        """Produce hidden features, then apply the configured head."""
-        hidden, body = self.body.apply(x, state.body)
-        output, head = self.head.apply(hidden, state.head)
-        return output, self.State(body=body, head=head)
 
 
 class Normalizer[Value, S](Protocol):

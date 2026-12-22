@@ -4,7 +4,6 @@ from jaxtor.agent.agent import Actor as Actor
 from jaxtor.agent.agent import ActorCritic as ActorCritic
 from jaxtor.agent.agent import OuActor as OuActor
 from jaxtor.agent.agent import Quadratic as Quadratic
-from jaxtor.agent.agent import VQPi as VQPi
 from jaxtor.agent.dist import Categorical as Categorical
 from jaxtor.agent.dist import DiagNormal as DiagNormal
 from jaxtor.agent.dist import Distribution as Distribution
@@ -21,7 +20,6 @@ from jaxtor.agent.inference import VPiAgent as VPiAgent
 from jaxtor.agent.inference import VPiNextVInference as VPiNextVInference
 from jaxtor.agent.inference import ValuePolicy as ValuePolicy
 from jaxtor.agent.model import Function as Function
-from jaxtor.agent.model import Model as Model
 from jaxtor.agent.model import Module as Module
 from jaxtor.agent.model import Normalizer as Normalizer
 from jaxtor.agent.model import NormModel as NormModel

@@ -4,7 +4,7 @@
 | --- | --- |
 | Models | `Module`, `Model`, `NormModel` |
 | Heads | `VHead`, `QHead`, `QsaHead`, `CategoricalHead`, `DiagNormalHead` |
-| Agents | `Actor`, `ActorCritic`, `VQPi`, `Quadratic`, `OuActor` |
+| Agents | `Actor`, `ActorCritic`, `Quadratic`, `OuActor` |
 | Distributions | `Categorical`, `DiagNormal`, `Normal`, `Evaluation` |
 | Inference | `VPiNextVInference`, `QNextVInference` |
 | Environments | `GymEnv`, `GymnaxEnv`, `TabularEnv` |
