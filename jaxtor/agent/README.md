@@ -61,7 +61,6 @@ Continuous-action critics commonly use this signature, but it does not require a
 | --- | --- | --- |
 | `Categorical` | Logits; a key for `sample` or action for `evaluate`. | A finite action, mode, or `Evaluation`. |
 | `DiagNormal` | Location and log scale; a key or continuous action. | A vector action, mode, or `Evaluation`. |
-| `Normal` | Location and positive-definite covariance; a key or action. | A vector action, mode, or `Evaluation`. |
 | `Evaluation` | Log-probability and entropy arrays. | A methodless result containing `logp` and `entropy`. |
 
 ### Sequence inference

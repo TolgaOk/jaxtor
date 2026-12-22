@@ -24,7 +24,6 @@ from jaxtor.agent.policy import DiagNormal as DiagNormal
 from jaxtor.agent.policy import DiagNormalHead as DiagNormalHead
 from jaxtor.agent.policy import Distribution as Distribution
 from jaxtor.agent.policy import Evaluation as Evaluation
-from jaxtor.agent.policy import Normal as Normal
 from jaxtor.agent.value import QHead as QHead
 from jaxtor.agent.value import QsaHead as QsaHead
 from jaxtor.agent.value import VHead as VHead
