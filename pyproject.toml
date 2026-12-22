@@ -1,6 +1,6 @@
 [project]
 name = "jaxtor"
-version = "0.2.0"
+version = "0.3.0"
 description = "JAX-based, composable reinforcement learning components to streamline experimentation"
 readme = "README.md"
 license = "MIT"
@@ -10,8 +10,8 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
-    "chex>=0.1.91",
-    "jax>=0.8.0",
+    "chex>=0.1.92",
+    "jax>=0.12.1",
 ]
 
 [build-system]
@@ -23,21 +23,21 @@ packages = ["jaxtor"]
 
 [project.optional-dependencies]
 env = [
-    "distrax>=0.1.7",
+    "distrax>=0.1.9",
     "envpool>=1.2.5",
     "gymnasium[mujoco]>=1.2.3",
     "gymnax>=0.0.9",
     "jaxdp>=0.3.0,<0.4.0",
-    "jaxtyping>=0.3.3",
-    "mujoco-mjx==3.5.0",
+    "jaxtyping>=0.3.11",
+    "mjnax>=0.2.0,<0.3",
 ]
 example = [
     "gymnasium[mujoco]>=1.2.3",
     "gymnax>=0.0.9",
     "jaxdp>=0.3.0,<0.4.0",
-    "equinox>=0.13.4",
-    "optax>=0.2.7",
-    "rlax>=0.1.8",
+    "equinox>=0.13.8",
+    "optax>=0.2.9",
+    "rlax>=0.1.9",
     "tyro>=1.0.6",
 ]
 
@@ -61,11 +61,6 @@ markers = [
     "backend: exercises optional third-party environment adapters",
     "integration: composes multiple Jaxtor components end to end",
     "statistical: marks tests as statistical (verify probabilistic properties)",
-]
-filterwarnings = [
-    # Upstream mujoco-mjx 3.5.0 fluid model (Swimmer) uses the deprecated
-    # jax.numpy.clip positional args; nothing we can fix on our side.
-    "ignore:Passing arguments 'a', 'a_min' or 'a_max' to jax.numpy.clip is deprecated:DeprecationWarning",
 ]
 
 [tool.ruff]

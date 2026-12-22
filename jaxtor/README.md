@@ -7,7 +7,7 @@
 | Agents | `Pi`, `VPi`, `VQPi`, `Quadratic`, `Ou` |
 | Distributions | `Categorical`, `DiagNormal`, `Normal`, `Evaluation` |
 | Inference | `VPiNextVInference`, `QNextVInference` |
-| Environments | `GymEnv`, `GymnaxEnv`, `MjxEnv`, `TabularEnv` |
+| Environments | `GymEnv`, `GymnaxEnv`, `TabularEnv` |
 | Sampling | `Mc`, `VecMc`, `Imc`, `Roll`, `EpisodeStats`, `Sweep`, `ExpSweep` |
 | Evaluation | `McEval`, `TabularEval`, `optimal_q` |
 | Utilities | `RunningStats`, `ObsNorm`, `RewardNorm`, `Minibatches` |
