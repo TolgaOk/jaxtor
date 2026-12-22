@@ -608,21 +608,21 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "chex", specifier = ">=0.1.91" },
-    { name = "distrax", marker = "extra == 'env'", specifier = ">=0.1.7" },
+    { name = "chex", specifier = ">=0.1.92" },
+    { name = "distrax", marker = "extra == 'env'", specifier = ">=0.1.9" },
     { name = "envpool", marker = "extra == 'env'", specifier = ">=1.2.5" },
-    { name = "equinox", marker = "extra == 'example'", specifier = ">=0.13.4" },
+    { name = "equinox", marker = "extra == 'example'", specifier = ">=0.13.8" },
     { name = "gymnasium", extras = ["mujoco"], marker = "extra == 'env'", specifier = ">=1.2.3" },
     { name = "gymnasium", extras = ["mujoco"], marker = "extra == 'example'", specifier = ">=1.2.3" },
     { name = "gymnax", marker = "extra == 'env'", specifier = ">=0.0.9" },
     { name = "gymnax", marker = "extra == 'example'", specifier = ">=0.0.9" },
-    { name = "jax", specifier = ">=0.8.0" },
+    { name = "jax", specifier = ">=0.12.1" },
     { name = "jaxdp", marker = "extra == 'env'", git = "https://github.com/TolgaOk/jaxdp?rev=v0.3.0" },
     { name = "jaxdp", marker = "extra == 'example'", git = "https://github.com/TolgaOk/jaxdp?rev=v0.3.0" },
-    { name = "jaxtyping", marker = "extra == 'env'", specifier = ">=0.3.3" },
+    { name = "jaxtyping", marker = "extra == 'env'", specifier = ">=0.3.11" },
     { name = "mjnax", marker = "extra == 'env'", specifier = ">=0.2.0,<0.3" },
-    { name = "optax", marker = "extra == 'example'", specifier = ">=0.2.7" },
-    { name = "rlax", marker = "extra == 'example'", specifier = ">=0.1.8" },
+    { name = "optax", marker = "extra == 'example'", specifier = ">=0.2.9" },
+    { name = "rlax", marker = "extra == 'example'", specifier = ">=0.1.9" },
     { name = "tyro", marker = "extra == 'example'", specifier = ">=1.0.6" },
 ]
 provides-extras = ["env", "example"]
