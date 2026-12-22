@@ -88,7 +88,6 @@ from chex import dataclass
 
 from jaxtor.agent import (
     Actor,
-    Function,
     Module,
     OuActor,
     QuadPolicy,
@@ -134,17 +133,6 @@ class Config:
     norm_rew: bool = True
     eval_freq: int = 5
     seed: int = 0
-
-
-def module(fn: object) -> tuple[Module[jax.Array], Module.State[jax.Array]]:
-    """Split an initialized Equinox module into component and state."""
-    if not isinstance(fn, Function):
-        raise TypeError("an Equinox module must be callable")
-    params, static = eqx.partition(fn, eqx.is_array)
-    if not isinstance(params, Function) or not isinstance(static, Function):
-        raise TypeError("both Equinox partitions must remain callable")
-    component: Module[jax.Array] = Module(static=static)
-    return component, component.init(params)
 
 
 @dataclass
@@ -225,7 +213,7 @@ actsize = env.act_shape[0]
 
 
 behavior_key, v_key, mu_key, p_key = jrd.split(agent_key, 4)
-v, v_state = module(
+v, v_state = Module.split(
     eqx.nn.MLP(
         in_size=obs_size,
         out_size=1,
@@ -235,7 +223,7 @@ v, v_state = module(
         key=v_key,
     )
 )
-mu, mu_state = module(
+mu, mu_state = Module.split(
     eqx.nn.MLP(
         in_size=obs_size,
         out_size=actsize,
@@ -246,7 +234,7 @@ mu, mu_state = module(
         key=mu_key,
     )
 )
-p, p_state = module(
+p, p_state = Module.split(
     eqx.nn.MLP(
         in_size=obs_size,
         out_size=actsize,

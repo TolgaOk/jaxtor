@@ -26,7 +26,6 @@ from chex import dataclass
 
 from jaxtor.agent import (
     ActorCritic,
-    Function,
     Module,
     NormModel,
     SoftmaxPolicy,
@@ -62,17 +61,6 @@ class Config:
     max_eps_len: int = 500
     eval_freq: int = 10
     seed: int = 0
-
-
-def module(fn: object) -> tuple[Module[jax.Array], Module.State[jax.Array]]:
-    """Split an initialized Equinox module into component and state."""
-    if not isinstance(fn, Function):
-        raise TypeError("an Equinox module must be callable")
-    params, static = eqx.partition(fn, eqx.is_array)
-    if not isinstance(params, Function) or not isinstance(static, Function):
-        raise TypeError("both Equinox partitions must remain callable")
-    component: Module[jax.Array] = Module(static=static)
-    return component, component.init(params)
 
 
 @dataclass
@@ -128,7 +116,7 @@ def train(cfg: Config) -> State:
     if nact is None:
         raise ValueError("the PPO example requires a discrete action space")
 
-    body_net, body_net_state = module(
+    body_net, body_net_state = Module.split(
         eqx.nn.Sequential(
             [
                 eqx.nn.Linear(obs_shape[0], cfg.hidden_size, key=body_key),
@@ -136,8 +124,10 @@ def train(cfg: Config) -> State:
             ]
         )
     )
-    v_net, v_net_state = module(eqx.nn.Linear(cfg.hidden_size, 1, key=v_key))
-    pi_net, pi_net_state = module(eqx.nn.Linear(cfg.hidden_size, int(nact), key=pi_key))
+    v_net, v_net_state = Module.split(eqx.nn.Linear(cfg.hidden_size, 1, key=v_key))
+    pi_net, pi_net_state = Module.split(
+        eqx.nn.Linear(cfg.hidden_size, int(nact), key=pi_key)
+    )
     norm = ObsNorm(stats=RunningStats(clip=10.0))
     body = NormModel(norm=norm, model=body_net)
     v = Value(net=v_net)
