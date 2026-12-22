@@ -281,3 +281,121 @@ class NormalPolicy[LocS, LogScaleS]:
             Normal(loc=loc, log_scale=log_scale),
             self.State(loc=loc_state, log_scale=log_scale_state),
         )
+
+
+@dataclass
+class Quad:
+    """Quadratic action values with a closed-form greedy action.
+
+    .. code-block:: text
+
+        Q(s, a) = V(s) - 1/2 sum_i prec_i(s) (a_i - loc_i(s))^2
+
+    The greedy action is ``loc``, and ``v`` is its value.
+
+    Attributes:
+        v: State values ``V(s) = max_a Q(s, a)``.
+        loc: Greedy actions, shaped ``(..., actsize)``.
+        prec: Positive diagonal precisions, shaped like ``loc``.
+
+    Public methods:
+        q: Evaluate ``Q(s, a)``.
+        mode: Return the greedy action.
+    """
+
+    v: jax.Array
+    loc: jax.Array
+    prec: jax.Array
+
+    def q(self, act: jax.Array) -> jax.Array:
+        """Evaluate action values for actions aligned with ``loc``."""
+        chex.assert_equal_shape([act, self.loc])
+        return self.v - 0.5 * jnp.sum(self.prec * (act - self.loc) ** 2, axis=-1)
+
+    def mode(self) -> jax.Array:
+        """Return the greedy action."""
+        return self.loc
+
+
+@dataclass
+class QuadPolicy[ValS, LocS, PS]:
+    """Produce quadratic action values from feature vectors.
+
+    The diagonal precisions are ``softplus(p(s)) + eps``. A deterministic
+    actor acts with the greedy action :meth:`Quad.mode`.
+
+    Required protocols::
+
+        value.apply(feat, value_state) -> (value: jax.Array, value_state)
+        loc.apply(feat, loc_state) -> (location: jax.Array, loc_state)
+        p.apply(feat, p_state) -> (raw_precision: jax.Array, p_state)
+
+    Attributes:
+        value: Transform producing ``V(s)``.
+        loc: Transform producing greedy actions.
+        p: Transform producing unconstrained diagonal precisions.
+        actsize: Size of the continuous action vector.
+        eps: Positive floor added to the transformed precisions.
+
+    Public dataclasses:
+        State: Value, location, and precision states.
+
+    Public methods:
+        init: Combine initialized child states.
+        apply: Produce :class:`Quad`.
+    """
+
+    value: Transform[jax.Array, jax.Array, ValS]
+    loc: Transform[jax.Array, jax.Array, LocS]
+    p: Transform[jax.Array, jax.Array, PS]
+    actsize: int
+    eps: float = 1.0
+
+    @dataclass
+    class State[ValData, LocData, PData]:
+        """Quadratic-policy child-state tree.
+
+        Attributes:
+            value: Value-transform state.
+            loc: Location-transform state.
+            p: Precision-transform state.
+        """
+
+        value: ValData
+        loc: LocData
+        p: PData
+
+    def __post_init__(self) -> None:
+        """Validate the action size and precision floor."""
+        if self.actsize < 1:
+            raise ValueError("actsize must be positive")
+        if self.eps <= 0:
+            raise ValueError("eps must be positive")
+
+    def init(
+        self,
+        value: ValS,
+        loc: LocS,
+        p: PS,
+    ) -> QuadPolicy.State[ValS, LocS, PS]:
+        """Combine initialized child states."""
+        return self.State(value=value, loc=loc, p=p)
+
+    def apply(
+        self,
+        feat: jax.Array,
+        state: QuadPolicy.State[ValS, LocS, PS],
+    ) -> tuple[Quad, QuadPolicy.State[ValS, LocS, PS]]:
+        """Produce quadratic action values for every feature vector."""
+        _assert_feature_array(feat)
+        v, value = self.value.apply(feat, state.value)
+        loc, loc_state = self.loc.apply(feat, state.loc)
+        raw_p, p_state = self.p.apply(feat, state.p)
+        shape = (*feat.shape[:-1], self.actsize)
+        chex.assert_shape(loc, shape)
+        chex.assert_shape(raw_p, shape)
+        chex.assert_shape(v, feat.shape[:-1])
+        return (
+            Quad(v=v, loc=loc, prec=jax.nn.softplus(raw_p) + self.eps),
+            self.State(value=value, loc=loc_state, p=p_state),
+        )

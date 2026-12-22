@@ -15,6 +15,8 @@ from jaxtor.agent import (
     NormalPolicy,
     NormModel,
     Param,
+    Quad,
+    QuadPolicy,
     QsaValue,
     Quadratic,
     QValue,
@@ -410,6 +412,60 @@ def test_quadratic_agent_exposes_q_v_and_selective_acting():
     assert acted.v.count == 0
     assert acted.loc.count == 1
     assert acted.p.count == 0
+
+
+def test_quad_policy_gives_q_v_and_the_greedy_action():
+    """Quad follows its closed form, and a deterministic actor acts greedily."""
+    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
+    head = QuadPolicy(
+        value=CountedValue(),
+        loc=ActionValues(),
+        p=ActionValues(),
+        actsize=2,
+        eps=0.25,
+    )
+    head_state = head.init(value=zero, loc=zero, p=zero)
+    obs = jnp.arange(12, dtype=jnp.float32).reshape((2, 3, 2)) / 10
+    query_act = jnp.zeros_like(obs)
+
+    quad, _ = jax.jit(head.apply)(obs, head_state)
+    actor = Actor(body=Body(), policy=head, deterministic=True)
+    act, acted = jax.jit(actor.act)(
+        obs, actor.init(jax.random.key(0), body=zero, policy=head_state)
+    )
+
+    assert isinstance(quad, Quad)
+    chex.assert_shape(quad.q(query_act), (2, 3))
+    chex.assert_shape(quad.v, (2, 3))
+    mu = jnp.stack((obs[..., 0], -obs[..., 0]), axis=-1)
+    diagonal = jax.nn.softplus(jnp.stack((obs[..., 0], -obs[..., 0]), axis=-1)) + 0.25
+    p = jnp.einsum("...i,ij->...ij", diagonal, jnp.eye(2))
+    delta = query_act - mu
+    assert jnp.allclose(
+        quad.q(query_act),
+        quad.v - 0.5 * jnp.einsum("...i,...ij,...j->...", delta, p, delta),
+    )
+    assert jnp.allclose(quad.q(mu), quad.v)
+    assert jnp.all(quad.prec > 0)
+    chex.assert_trees_all_close(quad.mode(), mu)
+    chex.assert_trees_all_close(act, mu)
+    assert jnp.array_equal(
+        jax.random.key_data(acted.key), jax.random.key_data(jax.random.key(0))
+    )
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"actsize": 0}, "actsize must be positive"),
+        ({"eps": 0.0}, "eps must be positive"),
+    ],
+)
+def test_quad_policy_rejects_invalid_configuration(kwargs, message):
+    """The action size and the precision floor must be positive."""
+    config = {"actsize": 2, "eps": 1.0} | kwargs
+    with pytest.raises(ValueError, match=message):
+        QuadPolicy(value=CountedValue(), loc=ActionValues(), p=ActionValues(), **config)
 
 
 def test_normal_policy_threads_its_child_states():

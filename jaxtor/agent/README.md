@@ -54,6 +54,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `QsaValue` | Features, actions with matching leading axes, and a scalar-value transform. | One `Q(s, a)` per input pair. |
 | `SoftmaxPolicy` | Features and a logits transform. | A `Softmax` distribution. |
 | `NormalPolicy` | Features and location and log-scale transforms. | A diagonal `Normal` distribution. |
+| `QuadPolicy` | Features and value, location, and precision transforms. | `Quad` quadratic action values. |
 
 ### Distributions
 
@@ -61,6 +62,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | --- | --- | --- |
 | `Softmax` | Logits; a key for `sample` or action for `evaluate`. | A finite action, mode, or `Evaluation`. |
 | `Normal` | Location and log scale; a key or continuous action. | A vector action, mode, or `Evaluation`. |
+| `Quad` | Values, greedy actions, and precisions; an action for `q`. | `Q(s, a)` through `q`, `V(s)` as `v`, or the greedy action through `mode`. |
 | `Evaluation` | Log-probability and entropy arrays. | A methodless result containing `logp` and `entropy`. |
 
 ### Sequence inference

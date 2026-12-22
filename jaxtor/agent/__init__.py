@@ -21,6 +21,8 @@ from jaxtor.agent.model import partition as partition
 from jaxtor.agent.policy import Evaluation as Evaluation
 from jaxtor.agent.policy import Normal as Normal
 from jaxtor.agent.policy import NormalPolicy as NormalPolicy
+from jaxtor.agent.policy import Quad as Quad
+from jaxtor.agent.policy import QuadPolicy as QuadPolicy
 from jaxtor.agent.policy import Softmax as Softmax
 from jaxtor.agent.policy import SoftmaxPolicy as SoftmaxPolicy
 from jaxtor.agent.value import QsaValue as QsaValue
