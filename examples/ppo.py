@@ -25,12 +25,11 @@ import tyro
 from chex import dataclass
 
 from jaxtor.agent import (
-    CategoricalHead,
-    Function,
+    ActorCritic,
     Module,
     NormModel,
-    VHead,
-    VPi,
+    SoftmaxPolicy,
+    Value,
     combine,
     partition,
 )
@@ -62,17 +61,6 @@ class Config:
     max_eps_len: int = 500
     eval_freq: int = 10
     seed: int = 0
-
-
-def module(fn: object) -> tuple[Module[jax.Array], Module.State[jax.Array]]:
-    """Split an initialized Equinox module into component and state."""
-    if not isinstance(fn, Function):
-        raise TypeError("an Equinox module must be callable")
-    params, static = eqx.partition(fn, eqx.is_array)
-    if not isinstance(params, Function) or not isinstance(static, Function):
-        raise TypeError("both Equinox partitions must remain callable")
-    component: Module[jax.Array] = Module(static=static)
-    return component, component.init(params)
 
 
 @dataclass
@@ -124,11 +112,11 @@ def train(cfg: Config) -> State:
     obs_shape = tuple(env.env.observation_space(env.params).shape)
     if len(obs_shape) != 1:
         raise ValueError("the PPO example requires vector observations")
-    act_size = getattr(env.env.action_space(env.params), "n", None)
-    if act_size is None:
+    nact = getattr(env.env.action_space(env.params), "n", None)
+    if nact is None:
         raise ValueError("the PPO example requires a discrete action space")
 
-    body_net, body_net_state = module(
+    body_net, body_net_state = Module.split(
         eqx.nn.Sequential(
             [
                 eqx.nn.Linear(obs_shape[0], cfg.hidden_size, key=body_key),
@@ -136,19 +124,19 @@ def train(cfg: Config) -> State:
             ]
         )
     )
-    v_net, v_net_state = module(eqx.nn.Linear(cfg.hidden_size, 1, key=v_key))
-    pi_net, pi_net_state = module(
-        eqx.nn.Linear(cfg.hidden_size, int(act_size), key=pi_key)
+    v_net, v_net_state = Module.split(eqx.nn.Linear(cfg.hidden_size, 1, key=v_key))
+    pi_net, pi_net_state = Module.split(
+        eqx.nn.Linear(cfg.hidden_size, int(nact), key=pi_key)
     )
     norm = ObsNorm(stats=RunningStats(clip=10.0))
     body = NormModel(norm=norm, model=body_net)
-    v = VHead(net=v_net)
-    pi = CategoricalHead(n_actions=int(act_size), logits=pi_net)
-    agent = VPi(body=body, value=v, policy=pi)
-    mc = VecMc(mc=Mc(max_eps_len=cfg.max_eps_len, env=env))
+    v = Value(net=v_net)
+    pi = SoftmaxPolicy(logits=pi_net, nact=int(nact))
+    agent = ActorCritic(body=body, policy=pi, value=v)
+    mc = VecMc(mc=Mc(env=env, max_eps_len=cfg.max_eps_len))
     imc = Imc(agent=agent, mc=mc)
     roll = Roll(imc=imc, seq_len=cfg.seq_len, seq_axis=1)
-    rew_norm = RewardNorm(gamma=cfg.gamma, stats=RunningStats(), seq_axis=1, clip=10.0)
+    rew_norm = RewardNorm(stats=RunningStats(), gamma=cfg.gamma, seq_axis=1, clip=10.0)
     episode_stats = EpisodeStats(seq_axis=1)
     batches = Minibatches(count=cfg.n_batches, sample_ndim=2)
     optim: Any = optax.chain(
@@ -225,8 +213,8 @@ def train(cfg: Config) -> State:
     agent_state = agent.init(
         act_key,
         body=body.init(norm.init(obs_shape), body_net_state),
-        v=v.init(v_net_state),
-        pi=pi.init(pi_net_state),
+        policy=pi.init(pi_net_state),
+        value=v.init(v_net_state),
     )
     state = State(
         sample=imc.init(

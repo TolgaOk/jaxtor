@@ -5,23 +5,23 @@ from typing import Any
 import chex
 import jax
 import jax.numpy as jnp
+import pytest
 from chex import dataclass
 
 from jaxtor.agent import (
-    Categorical,
-    CategoricalHead,
-    DiagNormalHead,
-    Model,
+    Actor,
+    ActorCritic,
     Module,
+    NormalPolicy,
     NormModel,
     Param,
-    Pi,
-    Quadratic,
-    QHead,
-    QsaHead,
-    VHead,
-    VPi,
-    VQPi,
+    Quad,
+    QuadPolicy,
+    QsaValue,
+    QValue,
+    Softmax,
+    SoftmaxPolicy,
+    Value,
     combine,
     partition,
 )
@@ -89,7 +89,7 @@ class Body:
 
 
 @dataclass
-class Value:
+class CountedValue:
     """Value transform exposing whether acting evaluated an unused head."""
 
     def apply(self, x: jax.Array, state: Calls) -> tuple[jax.Array, Calls]:
@@ -108,11 +108,11 @@ class ActionValues:
 
 @dataclass
 class Policy:
-    """Categorical policy transform with an observable application count."""
+    """Softmax policy transform with an observable application count."""
 
-    def apply(self, x: jax.Array, state: Calls) -> tuple[Categorical, Calls]:
+    def apply(self, x: jax.Array, state: Calls) -> tuple[Softmax, Calls]:
         """Return a two-action policy and advance the count."""
-        return Categorical(logits=jnp.stack((x[..., 0], -x[..., 0]), axis=-1)), Calls(
+        return Softmax(logits=jnp.stack((x[..., 0], -x[..., 0]), axis=-1)), Calls(
             count=state.count + 1
         )
 
@@ -148,9 +148,9 @@ class StructuredPolicy:
         self,
         features: tuple[jax.Array, jax.Array],
         state: None,
-    ) -> tuple[Categorical, None]:
+    ) -> tuple[Softmax, None]:
         """Use both feature leaves as categorical logits."""
-        return Categorical(logits=jnp.stack(features, axis=-1)), state
+        return Softmax(logits=jnp.stack(features, axis=-1)), state
 
 
 def test_partition_selects_only_marked_parameters():
@@ -213,6 +213,33 @@ def test_module_maps_arbitrary_leading_axes():
     assert jax.tree.structure(next_state) == jax.tree.structure(state)
 
 
+def test_module_split_separates_array_parameters():
+    """Array leaves become state; the component keeps the remaining structure."""
+    dense = Dense(weight=jnp.ones((3, 4)), bias=jnp.arange(4, dtype=jnp.float32))
+
+    module, state = Module.split(dense)
+    output, _ = module.apply(jnp.ones((2, 3)), state)
+
+    assert module.static == Dense(weight=None, bias=None)
+    assert isinstance(state.params, Param)
+    chex.assert_trees_all_equal(state.params.value, dense)
+    chex.assert_trees_all_close(output, jax.vmap(dense)(jnp.ones((2, 3))))
+
+
+def test_module_split_matches_equinox_partition():
+    """Equinox modules split exactly as ``eqx.partition(fn, eqx.is_array)``."""
+    eqx = pytest.importorskip("equinox")
+    mlp = eqx.nn.MLP(3, 2, 4, depth=2, activation=jax.nn.silu, key=jax.random.key(0))
+    params, static = eqx.partition(mlp, eqx.is_array)
+
+    module, state = Module.split(mlp)
+    output, _ = module.apply(jnp.ones((5, 3)), state)
+
+    assert eqx.tree_equal(module.static, static)
+    assert eqx.tree_equal(state.params.value, params)
+    chex.assert_trees_all_close(output, jax.vmap(mlp)(jnp.ones((5, 3))))
+
+
 def test_norm_model_owns_explicit_normalization_updates():
     """Normalization updates avoid exposing the composed state layout."""
     norm = ObsNorm(stats=RunningStats())
@@ -234,27 +261,27 @@ def test_norm_model_owns_explicit_normalization_updates():
     assert jnp.allclose(jnp.mean(after, axis=0), 0.0, atol=4e-4)
 
 
-def test_vpi_composes_modules_and_preserves_leading_axes():
+def test_actor_critic_composes_modules_and_preserves_leading_axes():
     """The joint V/π endpoint shares its body over arbitrary leading axes."""
     body = Module(static=Dense(weight=None, bias=None))
     value_net = Module(static=Dense(weight=None, bias=None))
     logits_net = Module(static=Dense(weight=None, bias=None))
-    value = VHead(net=value_net)
-    policy = CategoricalHead(n_actions=4, logits=logits_net)
-    agent = VPi(body=body, value=value, policy=policy)
+    value = Value(net=value_net)
+    policy = SoftmaxPolicy(logits=logits_net, nact=4)
+    agent = ActorCritic(body=body, policy=policy, value=value)
     state = agent.init(
         jax.random.key(0),
         body=body.init(
             Dense(weight=jnp.ones((3, 2)), bias=jnp.zeros(2)),
         ),
-        v=value.init(
-            value_net.init(
-                Dense(weight=jnp.ones((2, 1)), bias=jnp.zeros(1)),
-            )
-        ),
-        pi=policy.init(
+        policy=policy.init(
             logits_net.init(
                 Dense(weight=jnp.ones((2, 4)), bias=jnp.zeros(4)),
+            )
+        ),
+        value=value.init(
+            value_net.init(
+                Dense(weight=jnp.ones((2, 1)), bias=jnp.zeros(1)),
             )
         ),
     )
@@ -270,16 +297,16 @@ def test_vpi_composes_modules_and_preserves_leading_axes():
     assert not jnp.array_equal(acted_state.key, state.key)
 
 
-def test_pi_exposes_only_policy_dependencies():
+def test_actor_exposes_only_policy_dependencies():
     """A policy-only agent evaluates and selects stochastic or modal actions."""
     zero = Calls(count=jnp.array(0, dtype=jnp.int32))
-    agent = Pi(body=Body(), policy=Policy())
-    state = agent.init(jax.random.key(0), body=zero, pi=zero)
+    agent = Actor(body=Body(), policy=Policy())
+    state = agent.init(jax.random.key(0), body=zero, policy=zero)
     obs = jnp.ones((2, 5, 3))
 
     policy, applied = jax.jit(agent.pi)(obs, state)
     act, acted = jax.jit(agent.act)(obs, state)
-    mode, modal = jax.jit(Pi(body=Body(), policy=Policy(), deterministic=True).act)(
+    mode, modal = jax.jit(Actor(body=Body(), policy=Policy(), deterministic=True).act)(
         obs, state
     )
 
@@ -287,11 +314,52 @@ def test_pi_exposes_only_policy_dependencies():
     chex.assert_shape(act, (2, 5))
     assert jnp.array_equal(mode, jnp.zeros((2, 5), dtype=jnp.int32))
     assert applied.body.count == 1
-    assert applied.pi.count == 1
+    assert applied.policy.count == 1
     assert acted.body.count == 1
-    assert acted.pi.count == 1
+    assert acted.policy.count == 1
     assert not jnp.array_equal(acted.key, state.key)
     assert jnp.array_equal(modal.key, state.key)
+
+
+def test_actor_requires_only_the_policy_method_it_uses():
+    """Stochastic acting needs ``sample``; deterministic acting needs ``mode``."""
+
+    @dataclass
+    class ModeOnly:
+        def mode(self):
+            return jnp.zeros(2)
+
+    @dataclass
+    class SampleOnly:
+        def sample(self, key):
+            return jnp.ones(2)
+
+    @dataclass
+    class Head:
+        dist: object
+
+        def apply(self, features, state):
+            return self.dist, state
+
+    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
+    state = Actor(body=Body(), policy=Head(dist=None)).init(
+        jax.random.key(0), body=zero, policy=None
+    )
+    obs = jnp.ones((2, 3))
+
+    mode, _ = Actor(body=Body(), policy=Head(dist=ModeOnly()), deterministic=True).act(
+        obs, state
+    )
+    sample, _ = Actor(body=Body(), policy=Head(dist=SampleOnly())).act(obs, state)
+
+    assert jnp.array_equal(mode, jnp.zeros(2))
+    assert jnp.array_equal(sample, jnp.ones(2))
+    with pytest.raises(TypeError, match="mode"):
+        Actor(body=Body(), policy=Head(dist=SampleOnly()), deterministic=True).act(
+            obs, state
+        )
+    with pytest.raises(TypeError, match="sample"):
+        Actor(body=Body(), policy=Head(dist=ModeOnly())).act(obs, state)
 
 
 def test_q_heads_preserve_action_semantics_over_leading_axes():
@@ -299,14 +367,14 @@ def test_q_heads_preserve_action_semantics_over_leading_axes():
     features = jnp.arange(30, dtype=jnp.float32).reshape((2, 5, 3))
     actions = jnp.ones((2, 5, 2))
     q_net = Module(static=Dense(weight=None, bias=None))
-    q = QHead(n_actions=4, net=q_net)
+    q = QValue(net=q_net, nact=4)
     q_state = q.init(
         q_net.init(
             Dense(weight=jnp.ones((3, 4)), bias=jnp.arange(4.0)),
         )
     )
     qsa_net = Module(static=ScalarDense(weight=None, bias=None))
-    qsa = QsaHead(value=qsa_net)
+    qsa = QsaValue(net=qsa_net)
     qsa_state = qsa.init(
         qsa_net.init(
             ScalarDense(weight=jnp.arange(5.0), bias=jnp.array(1.0)),
@@ -322,91 +390,89 @@ def test_q_heads_preserve_action_semantics_over_leading_axes():
     assert jnp.allclose(selected, expected)
 
 
-def test_quadratic_agent_exposes_q_v_and_selective_acting():
-    """Quadratic evaluates Q or V directly while acting selects only mu."""
+def test_quad_policy_gives_q_v_and_the_greedy_action():
+    """Quad follows its closed form, and a deterministic actor acts greedily."""
     zero = Calls(count=jnp.array(0, dtype=jnp.int32))
-    agent = Quadratic(
-        act_size=2,
-        body=Body(),
-        value=Value(),
+    head = QuadPolicy(
+        value=CountedValue(),
         loc=ActionValues(),
         p=ActionValues(),
+        actsize=2,
         eps=0.25,
     )
-    state = agent.init(
-        body=zero,
-        v=zero,
-        loc=zero,
-        p=zero,
-    )
+    head_state = head.init(value=zero, loc=zero, p=zero)
     obs = jnp.arange(12, dtype=jnp.float32).reshape((2, 3, 2)) / 10
     query_act = jnp.zeros_like(obs)
 
-    q, q_state = jax.jit(agent.q)(obs, query_act, state)
-    v, v_state = jax.jit(agent.v)(obs, state)
-    act, acted = jax.jit(agent.act)(obs, state)
+    quad, _ = jax.jit(head.apply)(obs, head_state)
+    actor = Actor(body=Body(), policy=head, deterministic=True)
+    act, acted = jax.jit(actor.act)(
+        obs, actor.init(jax.random.key(0), body=zero, policy=head_state)
+    )
 
-    chex.assert_shape(q, (2, 3))
-    chex.assert_shape(v, (2, 3))
-    chex.assert_shape(act, (2, 3, 2))
+    assert isinstance(quad, Quad)
+    chex.assert_shape(quad.q(query_act), (2, 3))
+    chex.assert_shape(quad.v, (2, 3))
     mu = jnp.stack((obs[..., 0], -obs[..., 0]), axis=-1)
     diagonal = jax.nn.softplus(jnp.stack((obs[..., 0], -obs[..., 0]), axis=-1)) + 0.25
     p = jnp.einsum("...i,ij->...ij", diagonal, jnp.eye(2))
     delta = query_act - mu
     assert jnp.allclose(
-        q, v - 0.5 * jnp.einsum("...i,...ij,...j->...", delta, p, delta)
+        quad.q(query_act),
+        quad.v - 0.5 * jnp.einsum("...i,...ij,...j->...", delta, p, delta),
     )
-    assert jnp.all(jnp.linalg.eigvalsh(p) > 0)
+    assert jnp.allclose(quad.q(mu), quad.v)
+    assert jnp.all(quad.prec > 0)
+    chex.assert_trees_all_close(quad.mode(), mu)
     chex.assert_trees_all_close(act, mu)
-    assert q_state.body.count == 1
-    assert q_state.v.count == 1
-    assert q_state.loc.count == 1
-    assert q_state.p.count == 1
-    assert v_state.body.count == 1
-    assert v_state.v.count == 1
-    assert v_state.loc.count == 0
-    assert v_state.p.count == 0
-    assert acted.body.count == 1
-    assert acted.v.count == 0
-    assert acted.loc.count == 1
-    assert acted.p.count == 0
+    assert jnp.array_equal(
+        jax.random.key_data(acted.key), jax.random.key_data(jax.random.key(0))
+    )
 
 
-def test_diag_normal_head_and_model_thread_their_child_states():
-    """Independent policy parameters and sequential model children both advance."""
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"actsize": 0}, "actsize must be positive"),
+        ({"eps": 0.0}, "eps must be positive"),
+    ],
+)
+def test_quad_policy_rejects_invalid_configuration(kwargs, message):
+    """The action size and the precision floor must be positive."""
+    config = {"actsize": 2, "eps": 1.0} | kwargs
+    with pytest.raises(ValueError, match=message):
+        QuadPolicy(value=CountedValue(), loc=ActionValues(), p=ActionValues(), **config)
+
+
+def test_normal_policy_threads_its_child_states():
+    """Independent location and log-scale parameters produce a distribution."""
     features = jnp.ones((3, 2))
     loc_net = Module(static=Dense(weight=None, bias=None))
     scale_net = Module(static=Dense(weight=None, bias=None))
-    policy = DiagNormalHead(act_size=2, loc=loc_net, log_scale=scale_net)
+    policy = NormalPolicy(loc=loc_net, log_scale=scale_net, actsize=2)
     policy_state = policy.init(
         loc=loc_net.init(Dense(weight=jnp.eye(2), bias=jnp.zeros(2))),
         log_scale=scale_net.init(
             Dense(weight=jnp.zeros((2, 2)), bias=jnp.full(2, -0.5))
         ),
     )
-    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
-    model = Model(body=Body(), head=ActionValues())
 
     pi, _ = jax.jit(policy.apply)(features, policy_state)
-    output, state = jax.jit(model.apply)(features, model.init(zero, zero))
 
     chex.assert_shape(pi.loc, (3, 2))
     chex.assert_shape(pi.log_scale, (3, 2))
-    chex.assert_shape(output, (3, 2))
-    assert state.body.count == 1
-    assert state.head.count == 1
 
 
-def test_vpi_act_evaluates_only_action_dependencies():
+def test_actor_critic_act_evaluates_only_action_dependencies():
     """Acting advances the shared body and policy, but not the value head."""
     zero = Calls(count=jnp.array(0, dtype=jnp.int32))
-    agent = VPi(
+    agent = ActorCritic(
         body=Body(),
-        value=Value(),
         policy=Policy(),
+        value=CountedValue(),
         deterministic=True,
     )
-    state = agent.init(jax.random.key(0), body=zero, v=zero, pi=zero)
+    state = agent.init(jax.random.key(0), body=zero, policy=zero, value=zero)
 
     _, applied = jax.jit(agent.vpi)(jnp.ones((3, 2)), state)
     _, valued = jax.jit(agent.v)(jnp.ones((3, 2)), state)
@@ -414,26 +480,26 @@ def test_vpi_act_evaluates_only_action_dependencies():
 
     assert jnp.array_equal(act, jnp.zeros(3, dtype=jnp.int32))
     assert applied.body.count == 1
-    assert applied.v.count == 1
-    assert applied.pi.count == 1
+    assert applied.value.count == 1
+    assert applied.policy.count == 1
     assert valued.body.count == 1
-    assert valued.v.count == 1
-    assert valued.pi.count == 0
+    assert valued.value.count == 1
+    assert valued.policy.count == 0
     assert acted.body.count == 1
-    assert acted.v.count == 0
-    assert acted.pi.count == 1
+    assert acted.value.count == 0
+    assert acted.policy.count == 1
     assert jnp.array_equal(acted.key, state.key)
 
 
-def test_vpi_forwards_structured_observations_and_features():
+def test_actor_critic_forwards_structured_observations_and_features():
     """Agent composition preserves pytree inputs and intermediate features."""
-    agent = VPi(
+    agent = ActorCritic(
         body=StructuredBody(),
-        value=StructuredValue(),
         policy=StructuredPolicy(),
+        value=StructuredValue(),
         deterministic=True,
     )
-    state = agent.init(jax.random.key(0), body=None, v=None, pi=None)
+    state = agent.init(jax.random.key(0), body=None, policy=None, value=None)
     obs = {
         "left": jnp.array([2.0, 1.0]),
         "right": jnp.array([1.0, 3.0]),
@@ -444,33 +510,3 @@ def test_vpi_forwards_structured_observations_and_features():
 
     assert jnp.array_equal(value_policy.v, jnp.array([3.0, 4.0]))
     assert jnp.array_equal(act, jnp.array([0, 0]))
-
-
-def test_vqpi_act_skips_both_unused_value_heads():
-    """Acting through VQPi does not evaluate either V or Q predictions."""
-    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
-    agent = VQPi(
-        body=Body(),
-        value=Value(),
-        q_values=ActionValues(),
-        policy=Policy(),
-        deterministic=True,
-    )
-    state = agent.init(
-        jax.random.key(0),
-        body=zero,
-        v=zero,
-        q=zero,
-        pi=zero,
-    )
-
-    value_q_policy, applied = jax.jit(agent.vqpi)(jnp.ones((3, 2)), state)
-    _, acted = jax.jit(agent.act)(jnp.ones((3, 2)), state)
-
-    chex.assert_shape(value_q_policy.q, (3, 2))
-    assert applied.v.count == 1
-    assert applied.q.count == 1
-    assert acted.body.count == 1
-    assert acted.v.count == 0
-    assert acted.q.count == 0
-    assert acted.pi.count == 1

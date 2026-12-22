@@ -8,7 +8,7 @@ import jax.numpy as jnp
 import pytest
 from chex import dataclass
 
-from jaxtor.agent import Categorical, VPiNextVInference
+from jaxtor.agent import Softmax
 from jaxtor.sampler import EpisodeStats, Imc, Mc, Roll
 
 pytestmark = pytest.mark.integration
@@ -65,7 +65,7 @@ class ValuePolicy:
     """Joint value and policy result replayed over collected transitions."""
 
     v: jax.Array
-    pi: Categorical
+    pi: Softmax
 
 
 _replayed: list[int] = []
@@ -101,19 +101,18 @@ class Agent:
         value = obs.astype(jnp.float32)
         return ValuePolicy(
             v=value,
-            pi=Categorical(logits=jnp.stack((value, -value), axis=-1)),
+            pi=Softmax(logits=jnp.stack((value, -value), axis=-1)),
         ), state
 
 
-def test_roll_inference_and_stats_have_exact_values_and_work():
-    """The composed path selects T actions and evaluates both dense node sets."""
+def test_roll_replay_and_stats_have_exact_values_and_work():
+    """The composed path selects T actions and replays both dense node sets."""
     _replayed.clear()
     env = CounterEnv()
     agent = Agent()
     mc = Mc(max_eps_len=2, env=env)
     imc = Imc(agent=agent, mc=mc)
     roll = Roll(imc=imc, seq_len=4)
-    inference = VPiNextVInference(agent=agent)
     stats = EpisodeStats()
     key = jax.random.key(0)
     state = imc.init(
@@ -122,17 +121,18 @@ def test_roll_inference_and_stats_have_exact_values_and_work():
     )
 
     seq, state = jax.jit(roll.sample)(state)
-    infer = jax.jit(inference.apply)(seq, state.agent)
+    replayed, _ = jax.jit(agent.vpi)(seq.obs, state.agent)
+    v_t, _ = jax.jit(agent.v)(seq.nobs, state.agent)
     metrics, _ = jax.jit(lambda seq: stats.drain(stats.update(seq, stats.init())))(seq)
     jax.effects_barrier()
 
     assert jnp.array_equal(seq.obs, jnp.array([0, 1, 0, 1]))
     assert jnp.array_equal(seq.nobs, jnp.array([1, 2, 1, 2]))
     assert jnp.array_equal(seq.trun, jnp.array([False, True, False, True]))
-    assert jnp.array_equal(infer.v_tm1, jnp.array([0.0, 1.0, 0.0, 1.0]))
-    assert jnp.array_equal(infer.v_t, jnp.array([1.0, 2.0, 1.0, 2.0]))
+    assert jnp.array_equal(replayed.v, jnp.array([0.0, 1.0, 0.0, 1.0]))
+    assert jnp.array_equal(v_t, jnp.array([1.0, 2.0, 1.0, 2.0]))
     assert jnp.allclose(
-        seq.rew + 0.5 * infer.v_t - infer.v_tm1, jnp.array([1.5, 2.0, 1.5, 2.0])
+        seq.rew + 0.5 * v_t - replayed.v, jnp.array([1.5, 2.0, 1.5, 2.0])
     )
     assert metrics.avg_eps_rew == 3
     assert metrics.avg_eps_len == 2
@@ -140,4 +140,4 @@ def test_roll_inference_and_stats_have_exact_values_and_work():
     assert state.agent.actions == 4
     assert len(_replayed) == 8
     assert sorted(_replayed) == [0, 0, 1, 1, 1, 1, 2, 2]
-    chex.assert_tree_all_finite((seq, infer, metrics))
+    chex.assert_tree_all_finite((seq, replayed, v_t, metrics))

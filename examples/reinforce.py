@@ -9,9 +9,9 @@ Components::
 
     Composition
     │
-    ├── agent: Pi
+    ├── agent: Actor
     │   ├── body: Module(Linear → tanh)
-    │   └── policy: CategoricalHead
+    │   └── policy: SoftmaxPolicy
     │       └── Module(Linear logits)
     ├── mc: VecMc
     │   └── Mc
@@ -63,10 +63,9 @@ import tyro
 from chex import dataclass
 
 from jaxtor.agent import (
-    CategoricalHead,
-    Function,
+    Actor,
     Module,
-    Pi,
+    SoftmaxPolicy,
     combine,
     partition,
 )
@@ -94,17 +93,6 @@ class Config:
     seed: int = 0
 
 
-def module(fn: object) -> tuple[Module[jax.Array], Module.State[jax.Array]]:
-    """Split an initialized Equinox module into component and state."""
-    if not isinstance(fn, Function):
-        raise TypeError("an Equinox module must be callable")
-    params, static = eqx.partition(fn, eqx.is_array)
-    if not isinstance(params, Function) or not isinstance(static, Function):
-        raise TypeError("both Equinox partitions must remain callable")
-    component: Module[jax.Array] = Module(static=static)
-    return component, component.init(params)
-
-
 @dataclass
 class Metrics:
     """Transient metrics from one policy update."""
@@ -115,8 +103,8 @@ class Metrics:
 
 
 type ModuleState = Module.State[jax.Array]
-type PiState = CategoricalHead.State[ModuleState]
-type AgentState = Pi.State[ModuleState, PiState]
+type PiState = SoftmaxPolicy.State[ModuleState]
+type AgentState = Actor.State[ModuleState, PiState]
 type RollState = Imc.State[Mc.State[gymnax.GymnaxEnv.State], AgentState]
 
 
@@ -144,13 +132,13 @@ env = gymnax.make(cfg.env_id)
 obs_shape = tuple(env.env.observation_space(env.params).shape)
 if len(obs_shape) != 1:
     raise ValueError("the REINFORCE agent requires vector observations")
-act_size = getattr(env.env.action_space(env.params), "n", None)
-if act_size is None:
+nact = getattr(env.env.action_space(env.params), "n", None)
+if nact is None:
     raise ValueError("the REINFORCE agent requires a discrete action space")
 
 
 act_key, body_key, pi_key = jrd.split(agent_key, 3)
-body_net, body_net_state = module(
+body_net, body_net_state = Module.split(
     eqx.nn.Sequential(
         [
             eqx.nn.Linear(obs_shape[0], cfg.hidden_size, key=body_key),
@@ -158,19 +146,21 @@ body_net, body_net_state = module(
         ]
     )
 )
-pi_net, pi_net_state = module(eqx.nn.Linear(cfg.hidden_size, int(act_size), key=pi_key))
-
-
-pi = CategoricalHead(n_actions=int(act_size), logits=pi_net)
-agent = Pi(body=body_net, policy=pi)
-agent_state = agent.init(
-    act_key,
-    body=body_net_state,
-    pi=pi.init(pi_net_state),
+pi_net, pi_net_state = Module.split(
+    eqx.nn.Linear(cfg.hidden_size, int(nact), key=pi_key)
 )
 
 
-mc = VecMc(mc=Mc(max_eps_len=cfg.max_eps_len, env=env))
+pi = SoftmaxPolicy(logits=pi_net, nact=int(nact))
+agent = Actor(body=body_net, policy=pi)
+agent_state = agent.init(
+    act_key,
+    body=body_net_state,
+    policy=pi.init(pi_net_state),
+)
+
+
+mc = VecMc(mc=Mc(env=env, max_eps_len=cfg.max_eps_len))
 imc = Imc(agent=agent, mc=mc)
 roll = Roll(imc=imc, seq_len=cfg.seq_len, seq_axis=1)
 

@@ -8,8 +8,39 @@ import pytest
 from jaxtor.sampler import Mc, VecMc
 
 gymnax = pytest.importorskip("jaxtor.env.gymnax")
+ENVS = pytest.importorskip("gymnax").registered_envs
 
 pytestmark = pytest.mark.backend
+
+GYMNAX_BUGS = {
+    "MemoryChain-bsuite": (
+        AssertionError,
+        "#23: step_env calls get_obs before updating state",
+    ),
+    "SimpleBandit-bsuite": (
+        IndexError,
+        "#23: positional EnvState puts rewards into the inherited time field",
+    ),
+    "UmbrellaChain-bsuite": (TypeError, "#23: get_obs(state, key, params) takes a key"),
+    "MNISTBandit-bsuite": (NotImplementedError, "#23: get_obs is not implemented"),
+}
+
+
+def cases(failing):
+    """Mark known Gymnax bugs as strict expected failures."""
+    return [
+        pytest.param(
+            name,
+            marks=pytest.mark.xfail(
+                raises=GYMNAX_BUGS[name][0],
+                reason=GYMNAX_BUGS[name][1],
+                strict=True,
+            ),
+        )
+        if name in failing
+        else name
+        for name in ENVS
+    ]
 
 
 def test_reset_replaces_dirty_state_and_matches_observation():
@@ -86,3 +117,34 @@ def test_vecmc_resets_every_boundary_lane_under_jit():
     assert jnp.all(transition.trun)
     assert jnp.all(state.eps_idx == 0)
     assert jnp.array_equal(state.last_obs, jax.vmap(env.obs)(state.env))
+
+
+@pytest.mark.parametrize("name", cases({"SimpleBandit-bsuite"}))
+def test_every_environment_samples_through_mc(name):
+    """Every registered environment yields transitions shaped like its spaces."""
+    env = gymnax.make(name)
+    mc = Mc(env=env, max_eps_len=8)
+    space = env.env.action_space(env.params)
+    init_key, env_key, act_key = jax.random.split(jax.random.key(0), 3)
+    state = mc.init(init_key, env.init(env_key))
+    sample = jax.jit(mc.sample)
+
+    for key in jax.random.split(act_key, 3):
+        transition, state = sample(space.sample(key), state)
+
+    obs_shape = tuple(env.env.observation_space(env.params).shape)
+    assert jnp.shape(transition.nobs) == obs_shape
+    assert jnp.shape(state.last_obs) == obs_shape
+
+
+@pytest.mark.parametrize("name", cases(GYMNAX_BUGS))
+def test_step_returns_the_next_state_observation(name):
+    """A step's nobs is the observation of the state it returns."""
+    env = gymnax.make(name)
+    init_key, act_key, step_key = jax.random.split(jax.random.key(0), 3)
+    state = env.init(init_key)
+    act = env.env.action_space(env.params).sample(act_key)
+
+    transition, state = env.step(step_key, act, state)
+
+    chex.assert_trees_all_close(transition.nobs, env.obs(state))

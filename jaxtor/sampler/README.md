@@ -21,7 +21,7 @@ import jax
 
 from jaxtor.sampler import Imc, Mc, Roll
 
-mc = Mc(max_eps_len=1_000, env=env)
+mc = Mc(env=env, max_eps_len=1_000)
 imc = Imc(agent=agent, mc=mc)
 roll = Roll(imc=imc, seq_len=2_048)
 

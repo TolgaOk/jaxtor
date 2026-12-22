@@ -1,27 +1,9 @@
-"""Composable agent, distribution, head, inference, and model interfaces."""
+"""Composable agents, value and policy heads, policy objects, and models."""
 
-from jaxtor.agent.agent import Ou as Ou
-from jaxtor.agent.agent import Pi as Pi
-from jaxtor.agent.agent import Quadratic as Quadratic
-from jaxtor.agent.agent import VPi as VPi
-from jaxtor.agent.agent import VQPi as VQPi
-from jaxtor.agent.dist import Categorical as Categorical
-from jaxtor.agent.dist import DiagNormal as DiagNormal
-from jaxtor.agent.dist import Distribution as Distribution
-from jaxtor.agent.dist import Evaluation as Evaluation
-from jaxtor.agent.dist import Normal as Normal
-from jaxtor.agent.head import CategoricalHead as CategoricalHead
-from jaxtor.agent.head import DiagNormalHead as DiagNormalHead
-from jaxtor.agent.head import QHead as QHead
-from jaxtor.agent.head import QsaHead as QsaHead
-from jaxtor.agent.head import VHead as VHead
-from jaxtor.agent.inference import QNextVInference as QNextVInference
-from jaxtor.agent.inference import QVAgent as QVAgent
-from jaxtor.agent.inference import VPiAgent as VPiAgent
-from jaxtor.agent.inference import VPiNextVInference as VPiNextVInference
-from jaxtor.agent.inference import ValuePolicy as ValuePolicy
+from jaxtor.agent.agent import Actor as Actor
+from jaxtor.agent.agent import ActorCritic as ActorCritic
+from jaxtor.agent.agent import OuActor as OuActor
 from jaxtor.agent.model import Function as Function
-from jaxtor.agent.model import Model as Model
 from jaxtor.agent.model import Module as Module
 from jaxtor.agent.model import Normalizer as Normalizer
 from jaxtor.agent.model import NormModel as NormModel
@@ -30,3 +12,13 @@ from jaxtor.agent.model import Partition as Partition
 from jaxtor.agent.model import Transform as Transform
 from jaxtor.agent.model import combine as combine
 from jaxtor.agent.model import partition as partition
+from jaxtor.agent.policy import Evaluation as Evaluation
+from jaxtor.agent.policy import Normal as Normal
+from jaxtor.agent.policy import NormalPolicy as NormalPolicy
+from jaxtor.agent.policy import Quad as Quad
+from jaxtor.agent.policy import QuadPolicy as QuadPolicy
+from jaxtor.agent.policy import Softmax as Softmax
+from jaxtor.agent.policy import SoftmaxPolicy as SoftmaxPolicy
+from jaxtor.agent.value import QsaValue as QsaValue
+from jaxtor.agent.value import QValue as QValue
+from jaxtor.agent.value import Value as Value

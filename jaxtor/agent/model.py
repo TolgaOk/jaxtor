@@ -1,10 +1,10 @@
 """Generic trainable transforms and state-tree composition.
 
-A body and head compose through the same explicit state interface::
+A partitioned callable becomes a transform with explicit parameter state::
 
-    model = Model(body=body, head=head)
-    state = model.init(body_state, head_state)
-    pred, state = model.apply(x, state)
+    module = Module(static=static)
+    state = module.init(params)
+    pred, state = module.apply(x, state)
 
 Trainable leaves can be separated without changing the state structure::
 
@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import Any, Protocol, runtime_checkable
 
 import jax
+import numpy as np
 from chex import dataclass
 
 
@@ -47,6 +48,11 @@ class Partition[Params, Frozen]:
 def _is_param(value: Any) -> bool:
     """Identify trainable markers while partitioning a state tree."""
     return isinstance(value, Param)
+
+
+def _is_array(value: Any) -> bool:
+    """Return whether a callable-pytree leaf is a JAX or NumPy array."""
+    return isinstance(value, (jax.Array, np.ndarray, np.generic))
 
 
 def _is_partition_leaf(value: Any) -> bool:
@@ -108,6 +114,7 @@ class Module[Out]:
         State: Marked parameter partition of the callable pytree.
 
     Public methods:
+        split: Build a component and its state from an initialized callable.
         init: Store an initialized parameter partition.
         apply: Apply the reconstructed callable.
     """
@@ -129,6 +136,29 @@ class Module[Out]:
         """Validate the rank consumed by one callable invocation."""
         if self.in_ndim < 0:
             raise ValueError("in_ndim must be nonnegative")
+
+    @classmethod
+    def split(
+        cls,
+        fn: Any,
+        in_ndim: int = 1,
+    ) -> tuple[Module[Out], Module.State[Out]]:
+        """Split an initialized callable pytree into a component and its state.
+
+        Array leaves form the parameter state; every other leaf stays in the
+        component. For Equinox modules this matches
+        ``eqx.partition(fn, eqx.is_array)``. The argument is untyped because
+        type checkers do not infer Equinox modules' call signatures.
+
+        Raises:
+            TypeError: If ``fn`` is not callable.
+        """
+        if not callable(fn):
+            raise TypeError("fn must be callable")
+        params = jax.tree.map(lambda x: x if _is_array(x) else None, fn)
+        static = jax.tree.map(lambda x: None if _is_array(x) else x, fn)
+        module = cls(static=static, in_ndim=in_ndim)
+        return module, module.init(params)
 
     def init(
         self,
@@ -175,64 +205,9 @@ class Module[Out]:
 
 
 class Transform[In, Out, S](Protocol):
-    """Stateful transform consumed by :class:`Model`."""
+    """Stateful transform consumed by :class:`NormModel`."""
 
     def apply(self, x: In, state: S, /) -> tuple[Out, S]: ...
-
-
-@dataclass
-class Model[In, Feat, Pred, BodyS, HeadS]:
-    """Apply one feature transform followed by one prediction head.
-
-    Required protocols::
-
-        body.apply(input, body_state) -> (features, body_state)
-        head.apply(features, head_state) -> (prediction, head_state)
-
-    Attributes:
-        body: Transform mapping inputs to hidden representations.
-        head: Transform mapping hidden representations to predictions.
-
-    Public dataclasses:
-        State: Complete child-state tree.
-
-    Public methods:
-        init: Combine initialized child states.
-        apply: Produce predictions and advance child states.
-    """
-
-    body: Transform[In, Feat, BodyS]
-    head: Transform[Feat, Pred, HeadS]
-
-    @dataclass
-    class State[BodyData, HeadData]:
-        """Shared-body model child-state tree.
-
-        Attributes:
-            body: Body-transform state.
-            head: Prediction-head state.
-        """
-
-        body: BodyData
-        head: HeadData
-
-    def init(
-        self,
-        body: BodyS,
-        head: HeadS,
-    ) -> Model.State[BodyS, HeadS]:
-        """Combine initialized child states."""
-        return self.State(body=body, head=head)
-
-    def apply(
-        self,
-        x: In,
-        state: Model.State[BodyS, HeadS],
-    ) -> tuple[Pred, Model.State[BodyS, HeadS]]:
-        """Produce hidden features, then apply the configured head."""
-        hidden, body = self.body.apply(x, state.body)
-        output, head = self.head.apply(hidden, state.head)
-        return output, self.State(body=body, head=head)
 
 
 class Normalizer[Value, S](Protocol):

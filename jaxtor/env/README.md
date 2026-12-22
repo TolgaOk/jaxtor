@@ -18,7 +18,7 @@ from jaxtor.env import gymnax
 from jaxtor.sampler import Mc
 
 env = gymnax.make("CartPole-v1")
-mc = Mc(max_eps_len=500, env=env)
+mc = Mc(env=env, max_eps_len=500)
 ```
 
 ## Details
@@ -52,7 +52,7 @@ import mjnax.env
 from jaxtor.sampler import Mc
 
 env = mjnax.env.make("gymnasium/HalfCheetah-v5")
-mc = Mc(max_eps_len=1000, env=env)
+mc = Mc(env=env, max_eps_len=1000)
 ```
 
 Keep mjnax's default `autoreset="off"` so that `Mc` owns episode resets and time limits.
