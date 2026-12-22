@@ -1,9 +1,9 @@
 """Composable agent, distribution, head, inference, and model interfaces."""
 
-from jaxtor.agent.agent import Ou as Ou
-from jaxtor.agent.agent import Pi as Pi
+from jaxtor.agent.agent import Actor as Actor
+from jaxtor.agent.agent import ActorCritic as ActorCritic
+from jaxtor.agent.agent import OuActor as OuActor
 from jaxtor.agent.agent import Quadratic as Quadratic
-from jaxtor.agent.agent import VPi as VPi
 from jaxtor.agent.agent import VQPi as VQPi
 from jaxtor.agent.dist import Categorical as Categorical
 from jaxtor.agent.dist import DiagNormal as DiagNormal

@@ -9,8 +9,8 @@ A parent accepts only the child capability it uses, then nests the child states 
 Module:              array       -> features
 VHead:               features    -> V(s)
 CategoricalHead:     features    -> categorical distribution
-VPi:                 observation -> {V(s), distribution}
-Ou:                  observation -> correlated bounded action
+ActorCritic:         observation -> {V(s), distribution}
+OuActor:             observation -> correlated bounded action
 VPiNextVInference:   sequence    -> {V(s_t), pi(s_t), V(s_{t+1})}
 ```
 
@@ -41,11 +41,11 @@ Continuous-action critics commonly use this signature, but it does not require a
 
 | Component | Requires | Produces |
 | --- | --- | --- |
-| `Pi` | An observation body and policy head. | A policy through `pi`, or a selected action. |
-| `VPi` | An observation body, value head, and policy head. | `ValuePolicy(v, pi)` through `vpi`, a value through `v`, or a selected action. |
+| `Actor` | An observation body and policy head. | A policy through `pi`, or a selected action. |
+| `ActorCritic` | An observation body, policy head, and value head. | `ValuePolicy(v, pi)` through `vpi`, a value through `v`, or a selected action. |
 | `VQPi` | An observation body, value head, finite-action Q head, and policy head. | `ValueQPolicy(v, q, pi)` through `vqpi`, or a selected action. |
 | `Quadratic` | An observation body plus value, location, and precision heads. | An evaluated value through `v`, `Q(s, a)` through `q`, or the maximizing action. |
-| `Ou` | An action-selecting agent, key, and initial action-shaped noise. | A bounded action with temporally correlated exploration and nested state. |
+| `OuActor` | An action-selecting actor, key, and initial action-shaped noise. | A bounded action with temporally correlated exploration and nested state. |
 
 ### Heads
 
@@ -95,14 +95,14 @@ Continuous-action critics commonly use this signature, but it does not require a
 
 ## Quickstart
 
-Use `Pi` when acting requires only a policy:
+Use `Actor` when acting requires only a policy:
 
 ```python
-from jaxtor.agent import CategoricalHead, Pi
+from jaxtor.agent import Actor, CategoricalHead
 
 pi = CategoricalHead(n_actions=n_actions, logits=policy_net)
-agent = Pi(body=body, policy=pi)
-state = agent.init(key, body=body_state, pi=pi.init(policy_net_state))
+agent = Actor(body=body, policy=pi)
+state = agent.init(key, body=body_state, policy=pi.init(policy_net_state))
 
 policy, state = agent.pi(obs, state)
 action, state = agent.act(obs, state)
@@ -111,12 +111,12 @@ action, state = agent.act(obs, state)
 Add a value head when the algorithm also predicts `V(s)`:
 
 ```python
-from jaxtor.agent import CategoricalHead, VHead, VPi
+from jaxtor.agent import ActorCritic, CategoricalHead, VHead
 
-agent = VPi(
+agent = ActorCritic(
     body=body,
-    value=VHead(net=value_net),
     policy=CategoricalHead(n_actions=n_actions, logits=policy_net),
+    value=VHead(net=value_net),
 )
 
 value_policy, state = agent.vpi(obs, state)
@@ -135,9 +135,9 @@ q, state = agent.q(obs, action, state)
 Wrap a deterministic agent when physical control benefits from persistent exploration:
 
 ```python
-from jaxtor.agent import Ou
+from jaxtor.agent import OuActor
 
-behavior = Ou(agent=deterministic_agent, sigma=0.1)
+behavior = OuActor(actor=deterministic_actor, sigma=0.1)
 state = behavior.init(key, jnp.zeros((n_envs, act_size)), agent_state)
 action, state = behavior.act(obs, state)
 ```

@@ -25,12 +25,12 @@ import tyro
 from chex import dataclass
 
 from jaxtor.agent import (
+    ActorCritic,
     CategoricalHead,
     Function,
     Module,
     NormModel,
     VHead,
-    VPi,
     combine,
     partition,
 )
@@ -144,7 +144,7 @@ def train(cfg: Config) -> State:
     body = NormModel(norm=norm, model=body_net)
     v = VHead(net=v_net)
     pi = CategoricalHead(n_actions=int(act_size), logits=pi_net)
-    agent = VPi(body=body, value=v, policy=pi)
+    agent = ActorCritic(body=body, policy=pi, value=v)
     mc = VecMc(mc=Mc(max_eps_len=cfg.max_eps_len, env=env))
     imc = Imc(agent=agent, mc=mc)
     roll = Roll(imc=imc, seq_len=cfg.seq_len, seq_axis=1)
@@ -225,8 +225,8 @@ def train(cfg: Config) -> State:
     agent_state = agent.init(
         act_key,
         body=body.init(norm.init(obs_shape), body_net_state),
-        v=v.init(v_net_state),
-        pi=pi.init(pi_net_state),
+        policy=pi.init(pi_net_state),
+        value=v.init(v_net_state),
     )
     state = State(
         sample=imc.init(

@@ -25,7 +25,7 @@ Components::
     │   │   └── Equinox MLP
     │   ├── loc: tanh-bounded Equinox MLP
     │   └── p: Equinox MLP
-    ├── behavior: Ou
+    ├── behavior: OuActor
     │   └── agent
     ├── mc: VecMc
     │   └── Mc
@@ -89,7 +89,7 @@ from chex import dataclass
 from jaxtor.agent import (
     Function,
     Module,
-    Ou,
+    OuActor,
     Quadratic,
     QNextVInference,
     VHead,
@@ -169,7 +169,7 @@ type NetState = Module.State[jax.Array]
 type AgentState = Quadratic.State[
     ObsNorm.State, VHead.State[NetState], NetState, NetState
 ]
-type BehaviorState = Ou.State[AgentState]
+type BehaviorState = OuActor.State[AgentState]
 type RollState = Imc.State[Mc.State[Any], BehaviorState]
 
 
@@ -281,8 +281,8 @@ agent_state: AgentState = agent.init(
 
 
 mc = VecMc(mc=Mc(max_eps_len=cfg.max_eps_len, env=env))
-behavior = Ou(
-    agent=agent,
+behavior = OuActor(
+    actor=agent,
     theta=cfg.noise_theta,
     sigma=cfg.noise_scale,
 )
@@ -331,8 +331,8 @@ def update(state: TrainState) -> tuple[Metrics, TrainState]:
     rew, rew_norm_state = rew_norm.update(seq.rew, done, state.rew_norm)
     seq = replace(seq, rew=rew)
     agent_state = replace(
-        roll_state.agent.agent,
-        body=norm.update(seq.obs, roll_state.agent.agent.body),
+        roll_state.agent.actor,
+        body=norm.update(seq.obs, roll_state.agent.actor.body),
     )
     infer = inference.apply(seq, agent_state)
 
@@ -387,7 +387,7 @@ def update(state: TrainState) -> tuple[Metrics, TrainState]:
         key=key,
         roll=replace(
             roll_state,
-            agent=replace(roll_state.agent, agent=agent_state),
+            agent=replace(roll_state.agent, actor=agent_state),
         ),
         opt=learn.opt,
         stats=stats_state,
@@ -431,7 +431,7 @@ def train() -> TrainState:
                             jrd.split(env_rng, cfg.n_eval_envs),
                         ),
                     ),
-                    state.roll.agent.agent,
+                    state.roll.agent.actor,
                 )
             )
             print(

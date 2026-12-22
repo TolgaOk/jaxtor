@@ -6,7 +6,7 @@ import jax.numpy as jnp
 import pytest
 from chex import dataclass
 
-from jaxtor.agent import Ou
+from jaxtor.agent import OuActor
 
 
 @dataclass
@@ -24,8 +24,8 @@ class ShiftAgent:
 
 def test_ou_matches_one_process_step_under_jit():
     """Acting follows the documented recurrence and advances both children."""
-    behavior = Ou(
-        agent=ShiftAgent(),
+    behavior = OuActor(
+        actor=ShiftAgent(),
         theta=0.2,
         sigma=0.3,
         dt=0.5,
@@ -50,12 +50,12 @@ def test_ou_matches_one_process_step_under_jit():
     chex.assert_trees_all_close(act, obs + 0.5 + expected_noise)
     chex.assert_trees_all_close(next_state.noise, expected_noise)
     chex.assert_trees_all_equal(next_state.key, next_key)
-    assert next_state.agent == 1.5
+    assert next_state.actor == 1.5
 
 
 def test_ou_clips_actions_without_clipping_process_state():
     """Bounds affect emitted actions while preserving the latent process."""
-    behavior = Ou(agent=ShiftAgent(), sigma=0.0, low=-1.0, high=1.0)
+    behavior = OuActor(actor=ShiftAgent(), sigma=0.0, low=-1.0, high=1.0)
     state = behavior.init(
         jax.random.key(0),
         jnp.array([2.0, -2.0]),
@@ -70,7 +70,7 @@ def test_ou_clips_actions_without_clipping_process_state():
 
 def test_ou_supports_nested_vmap_states():
     """Explicit noise shape supports independently keyed nested vectorization."""
-    behavior = Ou(agent=ShiftAgent(), sigma=0.1)
+    behavior = OuActor(actor=ShiftAgent(), sigma=0.1)
     keys = jax.random.split(jax.random.key(1), 12).reshape((3, 4))
     state = behavior.init(
         keys,
@@ -84,12 +84,12 @@ def test_ou_supports_nested_vmap_states():
     assert act.shape == (3, 4, 2)
     assert next_state.noise.shape == (3, 4, 2)
     assert next_state.key.shape == keys.shape
-    chex.assert_trees_all_equal(next_state.agent, jnp.ones((3, 4)))
+    chex.assert_trees_all_equal(next_state.actor, jnp.ones((3, 4)))
 
 
 def test_ou_rejects_action_noise_shape_mismatch():
     """A mismatched process state fails at the component boundary."""
-    behavior = Ou(agent=ShiftAgent())
+    behavior = OuActor(actor=ShiftAgent())
     state = behavior.init(
         jax.random.key(0),
         jnp.zeros(3),
@@ -112,4 +112,4 @@ def test_ou_rejects_action_noise_shape_mismatch():
 def test_ou_rejects_invalid_configuration(kwargs, message):
     """Invalid process parameters fail during configuration."""
     with pytest.raises(ValueError, match=message):
-        Ou(agent=ShiftAgent(), **kwargs)
+        OuActor(actor=ShiftAgent(), **kwargs)

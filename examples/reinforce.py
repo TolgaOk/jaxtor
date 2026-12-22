@@ -9,7 +9,7 @@ Components::
 
     Composition
     │
-    ├── agent: Pi
+    ├── agent: Actor
     │   ├── body: Module(Linear → tanh)
     │   └── policy: CategoricalHead
     │       └── Module(Linear logits)
@@ -66,7 +66,7 @@ from jaxtor.agent import (
     CategoricalHead,
     Function,
     Module,
-    Pi,
+    Actor,
     combine,
     partition,
 )
@@ -116,7 +116,7 @@ class Metrics:
 
 type ModuleState = Module.State[jax.Array]
 type PiState = CategoricalHead.State[ModuleState]
-type AgentState = Pi.State[ModuleState, PiState]
+type AgentState = Actor.State[ModuleState, PiState]
 type RollState = Imc.State[Mc.State[gymnax.GymnaxEnv.State], AgentState]
 
 
@@ -162,11 +162,11 @@ pi_net, pi_net_state = module(eqx.nn.Linear(cfg.hidden_size, int(act_size), key=
 
 
 pi = CategoricalHead(n_actions=int(act_size), logits=pi_net)
-agent = Pi(body=body_net, policy=pi)
+agent = Actor(body=body_net, policy=pi)
 agent_state = agent.init(
     act_key,
     body=body_net_state,
-    pi=pi.init(pi_net_state),
+    policy=pi.init(pi_net_state),
 )
 
 
