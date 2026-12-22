@@ -620,7 +620,7 @@ requires-dist = [
     { name = "jaxdp", marker = "extra == 'env'", git = "https://github.com/TolgaOk/jaxdp?rev=v0.3.0" },
     { name = "jaxdp", marker = "extra == 'example'", git = "https://github.com/TolgaOk/jaxdp?rev=v0.3.0" },
     { name = "jaxtyping", marker = "extra == 'env'", specifier = ">=0.3.3" },
-    { name = "mjnax", marker = "extra == 'env'", git = "https://github.com/TolgaOk/mjnax?rev=56cf682e00f8cc65684ccb087abdb91d5b585786" },
+    { name = "mjnax", marker = "extra == 'env'", specifier = ">=0.2.0,<0.3" },
     { name = "optax", marker = "extra == 'example'", specifier = ">=0.2.7" },
     { name = "rlax", marker = "extra == 'example'", specifier = ">=0.1.8" },
     { name = "tyro", marker = "extra == 'example'", specifier = ">=1.0.6" },
@@ -776,7 +776,7 @@ wheels = [
 [[package]]
 name = "mjnax"
 version = "0.2.0"
-source = { git = "https://github.com/TolgaOk/mjnax?rev=56cf682e00f8cc65684ccb087abdb91d5b585786#56cf682e00f8cc65684ccb087abdb91d5b585786" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "chex" },
     { name = "h5py" },
@@ -785,11 +785,21 @@ dependencies = [
     { name = "mujoco" },
     { name = "mujoco-mjx" },
 ]
+sdist = { url = "https://files.pythonhosted.org/packages/60/1f/c44a1aa8c76ff40bdcfa0563a9a92bbf2c8a21bd32dd02c096de540e879e/mjnax-0.2.0.tar.gz", hash = "sha256:13a1a8b2db0d7743e57578214991c8c8989ecacebc828cffd8f153b93f1885de", size = 89820, upload-time = "2026-12-22T08:43:37.138Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/22/25/dd9457cd71140eb3b31f765fd3f56a1db2cdb48ee42d30130b5fae185a23/mjnax-0.2.0-py3-none-any.whl", hash = "sha256:68a38d0988ccaf1fcdba40b2e1a53726480c6aef355fd455b37d50349590cd0f", size = 138167, upload-time = "2026-12-22T08:43:36.12Z" },
+]
 
 [[package]]
 name = "mjnax-engines"
 version = "0.2.0"
-source = { git = "https://github.com/TolgaOk/mjnax?subdirectory=engines&rev=56cf682e00f8cc65684ccb087abdb91d5b585786#56cf682e00f8cc65684ccb087abdb91d5b585786" }
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/99/90/5ad7f4fec3b4cd0c20c090af3647994f3228c815a5bfeffb9d5396b1ede5/mjnax_engines-0.2.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:2706a3d8048a1b43327ff384495929d623aa7c695bebdbc978f20078e4c8b9c7", size = 6337547, upload-time = "2026-12-21T17:13:04.672Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/a1/557302aa0f4af7a6c0aac114e3d5a64931bcafdb04eb365c2fb8dd8bdc16/mjnax_engines-0.2.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:b036203d0c7b8fd9ac915b2552e30570e683461657d202fd080c8db33fcda96c", size = 6490056, upload-time = "2026-12-21T17:13:06.949Z" },
+    { url = "https://files.pythonhosted.org/packages/08/52/7662f17ad58b9a84d37b0dcc37fec83ee3ed7ee58149adefb8cf0562f0aa/mjnax_engines-0.2.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:476e573d385c42f4fc0ded23549934dbaa9d7c5081bdaf46f356eac4170dc107", size = 8682013, upload-time = "2026-12-21T17:13:09.428Z" },
+    { url = "https://files.pythonhosted.org/packages/1b/da/7e81cedc4333e4eefaf3e4e30ce3b50988a06da038f70887617a3cf77cdf/mjnax_engines-0.2.0-py3-none-win_amd64.whl", hash = "sha256:63c359ca739b2d9e42ba656bed28ae4e169785534fa7d0066a14e92f88cb3666", size = 4924478, upload-time = "2026-12-21T17:13:11.935Z" },
+]
 
 [[package]]
 name = "ml-dtypes"

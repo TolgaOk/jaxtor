@@ -68,4 +68,3 @@ line-length = 88
 
 [tool.uv.sources]
 jaxdp = { git = "https://github.com/TolgaOk/jaxdp", rev = "v0.3.0" }
-mjnax = { git = "https://github.com/TolgaOk/mjnax", rev = "56cf682e00f8cc65684ccb087abdb91d5b585786" }
