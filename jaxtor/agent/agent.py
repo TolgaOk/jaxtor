@@ -10,7 +10,7 @@ dynamic states through a nested ``State`` pytree::
 
 Actor-critic agents expose separate value and joint value-policy endpoints::
 
-    value_policy, state = agent.vpi(obs, state)
+    out, state = agent.vpi(obs, state)
     value, state = agent.v(obs, state)
 
 ``OuActor`` adds temporal exploration by wrapping action selection::
@@ -276,7 +276,7 @@ class ActorCritic[Obs, Feat, Policy, BodyS, PiS, ValS]:
 
     Public dataclasses:
         State: Body, policy, and value states, and the sampling key.
-        ValuePolicy: State values and policies from one body application.
+        Out: State values and policies from one body application.
 
     Public methods:
         init: Combine initialized children and the sampling key.
@@ -307,7 +307,7 @@ class ActorCritic[Obs, Feat, Policy, BodyS, PiS, ValS]:
         key: jax.Array
 
     @dataclass
-    class ValuePolicy[PolicyData]:
+    class Out[PolicyData]:
         """State values and policies aligned by leading axes.
 
         Attributes:
@@ -342,13 +342,13 @@ class ActorCritic[Obs, Feat, Policy, BodyS, PiS, ValS]:
         self,
         obs: Obs,
         state: ActorCritic.State[BodyS, PiS, ValS],
-    ) -> tuple[ActorCritic.ValuePolicy[Policy], ActorCritic.State[BodyS, PiS, ValS]]:
+    ) -> tuple[ActorCritic.Out[Policy], ActorCritic.State[BodyS, PiS, ValS]]:
         """Produce state values and policies from one shared body application."""
         feat, body = self.body.apply(obs, state.body)
         v, value = self.value.apply(feat, state.value)
         dist, policy = self.policy.apply(feat, state.policy)
         return (
-            self.ValuePolicy(v=v, pi=dist),
+            self.Out(v=v, pi=dist),
             replace(state, body=body, policy=policy, value=value),
         )
 

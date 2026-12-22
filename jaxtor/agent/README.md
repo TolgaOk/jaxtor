@@ -33,7 +33,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | Component | Requires | Produces |
 | --- | --- | --- |
 | `Actor` | An observation body and policy head. | A policy through `pi`, or a selected action. |
-| `ActorCritic` | An observation body, policy head, and value head. | `ValuePolicy(v, pi)` through `vpi`, a value through `v`, or a selected action. |
+| `ActorCritic` | An observation body, policy head, and value head. | `Out(v, pi)` through `vpi`, a value through `v`, or a selected action. |
 | `OuActor` | An action-selecting actor, key, and initial action-shaped noise. | A bounded action with temporally correlated exploration and nested state. |
 
 ### Value heads
@@ -104,7 +104,7 @@ agent = ActorCritic(
     value=Value(net=value_net),
 )
 
-value_policy, state = agent.vpi(obs, state)
+out, state = agent.vpi(obs, state)
 value, state = agent.v(obs, state)
 action, state = agent.act(obs, state)
 ```
