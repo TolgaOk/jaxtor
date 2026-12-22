@@ -6,7 +6,7 @@
 | Value heads | `Value`, `QValue`, `QsaValue` |
 | Policy heads | `SoftmaxPolicy`, `NormalPolicy`, `QuadPolicy` |
 | Agents | `Actor`, `ActorCritic`, `OuActor` |
-| Distributions | `Softmax`, `Normal`, `Quad`, `Evaluation` |
+| Policy objects | `Softmax`, `Normal`, `Quad`, `Evaluation` |
 | Environments | `GymEnv`, `GymnaxEnv`, `TabularEnv` |
 | Sampling | `Mc`, `VecMc`, `Imc`, `Roll`, `EpisodeStats`, `Sweep`, `ExpSweep` |
 | Evaluation | `McEval`, `TabularEval`, `optimal_q` |

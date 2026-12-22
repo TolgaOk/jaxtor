@@ -1,4 +1,4 @@
-"""Composable agent, distribution, head, inference, and model interfaces."""
+"""Composable agents, value and policy heads, policy objects, and models."""
 
 from jaxtor.agent.agent import Actor as Actor
 from jaxtor.agent.agent import ActorCritic as ActorCritic

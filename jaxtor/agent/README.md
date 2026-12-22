@@ -1,6 +1,6 @@
 # Agent components
 
-Agent components assemble models, reinforcement-learning heads, and action distributions while keeping dynamic data in explicit `State` pytrees.
+Agent components assemble models, value heads, and policy heads while keeping dynamic data in explicit `State` pytrees.
 
 Composition is structural.
 A parent accepts only the child capability it uses, then nests the child states under its own `State`:
@@ -20,7 +20,7 @@ The names distinguish how an action-value is represented and evaluated.
 | Name | Meaning |
 | --- | --- |
 | `Qvec` | The finite-action vector `[Q(s, a_1), ..., Q(s, a_A)]`. |
-| `Q` / `q` | An evaluated scalar `Q(s, a)` that an agent's `q` method computes from observations and actions. |
+| `Q` / `q` | An evaluated scalar `Q(s, a)`, for example from `QsaValue` or `Quad.q`. |
 | `Qsa` | A model that takes `(s, a)` directly and returns `q`. |
 
 `Qsa` describes the input signature.
@@ -43,18 +43,23 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `ActorCritic` | An observation body, policy head, and value head. | `ValuePolicy(v, pi)` through `vpi`, a value through `v`, or a selected action. |
 | `OuActor` | An action-selecting actor, key, and initial action-shaped noise. | A bounded action with temporally correlated exploration and nested state. |
 
-### Heads
+### Value heads
 
 | Component | Requires | Produces |
 | --- | --- | --- |
 | `Value` | Features and a transform ending in one value. | `V(s)` with the feature axis removed. |
 | `QValue` | Features and a transform ending in `nact` values. | `Q(s, .)` over the final action axis. |
 | `QsaValue` | Features, actions with matching leading axes, and a scalar-value transform. | One `Q(s, a)` per input pair. |
+
+### Policy heads
+
+| Component | Requires | Produces |
+| --- | --- | --- |
 | `SoftmaxPolicy` | Features and a logits transform. | A `Softmax` distribution. |
 | `NormalPolicy` | Features and location and log-scale transforms. | A diagonal `Normal` distribution. |
 | `QuadPolicy` | Features and value, location, and precision transforms. | `Quad` quadratic action values. |
 
-### Distributions
+### Policy objects
 
 | Component | Requires | Produces |
 | --- | --- | --- |
@@ -119,7 +124,7 @@ quad, state = agent.pi(obs, state)
 q, value = quad.q(action), quad.v
 ```
 
-Wrap a deterministic agent when physical control benefits from persistent exploration:
+Wrap a deterministic actor when physical control benefits from persistent exploration:
 
 ```python
 from jaxtor.agent import OuActor
