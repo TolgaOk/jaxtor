@@ -144,8 +144,8 @@ env = gymnax.make(cfg.env_id)
 obs_shape = tuple(env.env.observation_space(env.params).shape)
 if len(obs_shape) != 1:
     raise ValueError("the REINFORCE agent requires vector observations")
-act_size = getattr(env.env.action_space(env.params), "n", None)
-if act_size is None:
+nact = getattr(env.env.action_space(env.params), "n", None)
+if nact is None:
     raise ValueError("the REINFORCE agent requires a discrete action space")
 
 
@@ -158,10 +158,10 @@ body_net, body_net_state = module(
         ]
     )
 )
-pi_net, pi_net_state = module(eqx.nn.Linear(cfg.hidden_size, int(act_size), key=pi_key))
+pi_net, pi_net_state = module(eqx.nn.Linear(cfg.hidden_size, int(nact), key=pi_key))
 
 
-pi = SoftmaxPolicy(logits=pi_net, nact=int(act_size))
+pi = SoftmaxPolicy(logits=pi_net, nact=int(nact))
 agent = Actor(body=body_net, policy=pi)
 agent_state = agent.init(
     act_key,

@@ -124,8 +124,8 @@ def train(cfg: Config) -> State:
     obs_shape = tuple(env.env.observation_space(env.params).shape)
     if len(obs_shape) != 1:
         raise ValueError("the PPO example requires vector observations")
-    act_size = getattr(env.env.action_space(env.params), "n", None)
-    if act_size is None:
+    nact = getattr(env.env.action_space(env.params), "n", None)
+    if nact is None:
         raise ValueError("the PPO example requires a discrete action space")
 
     body_net, body_net_state = module(
@@ -137,13 +137,11 @@ def train(cfg: Config) -> State:
         )
     )
     v_net, v_net_state = module(eqx.nn.Linear(cfg.hidden_size, 1, key=v_key))
-    pi_net, pi_net_state = module(
-        eqx.nn.Linear(cfg.hidden_size, int(act_size), key=pi_key)
-    )
+    pi_net, pi_net_state = module(eqx.nn.Linear(cfg.hidden_size, int(nact), key=pi_key))
     norm = ObsNorm(stats=RunningStats(clip=10.0))
     body = NormModel(norm=norm, model=body_net)
     v = Value(net=v_net)
-    pi = SoftmaxPolicy(logits=pi_net, nact=int(act_size))
+    pi = SoftmaxPolicy(logits=pi_net, nact=int(nact))
     agent = ActorCritic(body=body, policy=pi, value=v)
     mc = VecMc(mc=Mc(env=env, max_eps_len=cfg.max_eps_len))
     imc = Imc(agent=agent, mc=mc)
