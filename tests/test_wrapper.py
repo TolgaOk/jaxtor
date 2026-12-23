@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from chex import dataclass
 
-from jaxtor.env.wrapper import Scale
+from jaxtor.env.wrapper import Scale, TanhEnv
 from jaxtor.sampler import Mc, VecMc
 
 
@@ -96,3 +96,42 @@ def test_scale_rejects_empty_bounds(low, high):
     """Every lower bound must lie below its upper bound."""
     with pytest.raises(ValueError, match="low must be less than high"):
         Scale(env=Echo(), low=low, high=high)
+
+
+def test_tanh_env_applies_plain_tanh():
+    """The environment receives exactly ``tanh(act)`` in the action's dtype."""
+    env = TanhEnv(env=Echo())
+    key = jax.random.key(0)
+    act = jnp.array([-30.0, 1e-9])
+
+    transition, state = jax.jit(env.step)(key, act, env.init(key))
+
+    np.testing.assert_array_equal(transition.nobs, jnp.tanh(act))
+    assert transition.nobs.dtype == act.dtype
+    np.testing.assert_array_equal(env.obs(state), transition.nobs)
+
+
+def test_tanh_env_composes_with_scale():
+    """Squashed actions approach the scaled bounds and zero reaches the midpoint."""
+    env = TanhEnv(env=Scale(env=Echo(), low=np.array([-2.0, 0.0]), high=2.0))
+    key = jax.random.key(0)
+    acts = jnp.array([[-30.0, -30.0], [0.0, 0.0], [30.0, 30.0]])
+
+    step = jax.vmap(env.step, in_axes=(None, 0, None))
+    transition, _ = jax.jit(step)(key, acts, env.init(key))
+
+    np.testing.assert_allclose(transition.nobs, [[-2, 0], [0, 1], [2, 2]], atol=1e-6)
+
+
+def test_mc_records_unsquashed_actions():
+    """Transitions keep the given actions while the environment sees ``tanh``."""
+    env = TanhEnv(env=Echo())
+    mc = VecMc(mc=Mc(env=env, max_eps_len=4))
+    keys = jax.random.split(jax.random.key(0), 2)
+    state = mc.init(keys, jax.vmap(env.init)(keys))
+    act = jnp.array([[-5.0, 0.2], [0.0, 3.0]])
+
+    transition, _ = jax.jit(mc.sample)(act, state)
+
+    np.testing.assert_array_equal(transition.act, act)
+    np.testing.assert_array_equal(transition.nobs, jnp.tanh(act))

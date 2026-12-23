@@ -7,7 +7,7 @@
 | Policy heads | `SoftmaxPolicy`, `NormalPolicy`, `TanhPolicy`, `QuadPolicy`, `GreedyPolicy`, `UniformPolicy`, `DiracPolicy` |
 | Agents | `Actor`, `ActorCritic`, `OuActor` |
 | Policy objects | `Softmax`, `Normal`, `TanhNormal`, `Quad`, `Greedy`, `Uniform`, `Dirac`, `Evaluation` |
-| Environments | `GymEnv`, `GymnaxEnv`, `TabularEnv`, `Scale` |
+| Environments | `GymEnv`, `GymnaxEnv`, `TabularEnv`, `Scale`, `TanhEnv` |
 | Sampling | `Mc`, `VecMc`, `Imc`, `Roll`, `EpisodeStats`, `Sweep`, `ExpSweep` |
 | Evaluation | `McEval`, `TabularEval`, `optimal_q` |
 | Utilities | `RunningStats`, `ObsNorm`, `RewardNorm`, `Minibatches`, `Replay`, `Prioritized` |
