@@ -15,7 +15,7 @@ The final input axis contains features; arbitrary leading axes are preserved.
 from __future__ import annotations
 
 import math
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 import chex
 import jax
@@ -23,10 +23,6 @@ import jax.numpy as jnp
 import numpy as np
 from chex import dataclass
 from jax.typing import ArrayLike
-
-_LOG_TWO_PI = math.log(2.0 * math.pi)
-_LOG_TWO = math.log(2.0)
-_TANH_EDGE = 1e-6
 
 
 def _assert_feature_array(x: jax.Array) -> None:
@@ -68,6 +64,8 @@ class Normal:
         mode: Return the distribution location.
     """
 
+    _LOG_TWO_PI: ClassVar[float] = math.log(2.0 * math.pi)
+
     loc: jax.Array
     log_scale: jax.Array
 
@@ -84,13 +82,13 @@ class Normal:
     ) -> jax.Array:
         """Compute joint log-probability over the final event axis."""
         standardized = (act - loc) * jnp.exp(-log_scale)
-        logp = -0.5 * (standardized**2 + 2.0 * log_scale + _LOG_TWO_PI)
+        logp = -0.5 * (standardized**2 + 2.0 * log_scale + Normal._LOG_TWO_PI)
         return jnp.sum(logp, axis=-1)
 
     @staticmethod
     def _entropy(log_scale: jax.Array) -> jax.Array:
         """Compute joint entropy over the final event axis."""
-        entropy = log_scale + 0.5 * (1.0 + _LOG_TWO_PI)
+        entropy = log_scale + 0.5 * (1.0 + Normal._LOG_TWO_PI)
         return jnp.sum(entropy, axis=-1)
 
     def sample(self, key: jax.Array) -> jax.Array:
@@ -306,6 +304,10 @@ class TanhNormal:
         mode: Return ``tanh(loc)``.
     """
 
+    _LOG_TWO_PI: ClassVar[float] = math.log(2.0 * math.pi)
+    _LOG_TWO: ClassVar[float] = math.log(2.0)
+    _EDGE: ClassVar[float] = 1e-6
+
     loc: jax.Array
     log_scale: jax.Array
 
@@ -323,8 +325,8 @@ class TanhNormal:
         """Compute the bounded log-density from pre-squash values."""
         loc, log_scale = self._broadcast()
         standardized = (pre - loc) * jnp.exp(-log_scale)
-        normal = -0.5 * (standardized**2 + 2.0 * log_scale + _LOG_TWO_PI)
-        log_det = 2.0 * (_LOG_TWO - pre - jax.nn.softplus(-2.0 * pre))
+        normal = -0.5 * (standardized**2 + 2.0 * log_scale + self._LOG_TWO_PI)
+        log_det = 2.0 * (self._LOG_TWO - pre - jax.nn.softplus(-2.0 * pre))
         return jnp.sum(normal - log_det, axis=-1)
 
     def sample(self, key: jax.Array) -> jax.Array:
@@ -338,7 +340,7 @@ class TanhNormal:
 
     def logp(self, act: jax.Array) -> jax.Array:
         """Compute the log-density of actions, clipped strictly inside ``(-1, 1)``."""
-        edge = 1.0 - _TANH_EDGE
+        edge = 1.0 - self._EDGE
         return self._logp(jnp.arctanh(jnp.clip(act, -edge, edge)))
 
     def mode(self) -> jax.Array:
