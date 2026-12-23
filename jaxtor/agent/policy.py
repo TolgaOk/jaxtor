@@ -15,6 +15,8 @@ The final input axis contains features; arbitrary leading axes are preserved.
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass as static_dataclass
+from functools import partial
 from typing import ClassVar, Protocol
 
 import chex
@@ -23,6 +25,8 @@ import jax.numpy as jnp
 import numpy as np
 from chex import dataclass
 from jax.typing import ArrayLike
+
+from jaxtor.agent.model import Module
 
 
 def _assert_feature_array(x: jax.Array) -> None:
@@ -771,3 +775,186 @@ class DiracPolicy[LocS]:
         loc, loc_state = self.loc.apply(feat, state.loc)
         chex.assert_shape(loc, (*feat.shape[:-1], self.actsize))
         return Dirac(loc=loc), self.State(loc=loc_state)
+
+
+@partial(
+    jax.tree_util.register_dataclass,
+    data_fields=["feat", "predict"],
+    meta_fields=["actsize", "steps", "time_dim", "scale", "reverse"],
+)
+@static_dataclass(frozen=True)
+class Flow:
+    """Continuous policy that transports Gaussian noise to actions.
+
+    Sampling integrates a predicted velocity field with Euler steps. A flow has
+    no tractable density, entropy, or mode. Features and network parameters are
+    pytree leaves; integration settings are static metadata.
+
+    Attributes:
+        feat: Conditioning features, shaped ``(..., feat_size)``.
+        predict: Velocity network bound to its parameters.
+        actsize: Size of the vector-valued action event.
+        steps: Number of Euler steps.
+        time_dim: Even number of Fourier time features.
+        scale: Multiplier on predicted velocities.
+        reverse: Integrate from time one to zero instead of zero to one; noise
+            is the starting point either way.
+
+    Public methods:
+        velocity: Predict velocities for times and noisy actions.
+        decode: Transport supplied noise to actions.
+        sample: Transport fresh Gaussian noise to actions.
+    """
+
+    feat: jax.Array
+    predict: jax.tree_util.Partial
+    actsize: int
+    steps: int
+    time_dim: int
+    scale: float
+    reverse: bool = False
+
+    def velocity(self, t: jax.Array, x: jax.Array) -> jax.Array:
+        """Predict velocities from features, actions, and Fourier time features.
+
+        The network reads ``(feat, x, cos(2**k t), sin(2**k t))``. ``x`` is
+        ``(*batch, *probes, actsize)`` and ``t`` is ``(*batch, *probes, 1)``,
+        where ``batch`` matches the features' leading axes; features broadcast
+        over the probe axes.
+        """
+        chex.assert_shape(x, (*x.shape[:-1], self.actsize))
+        chex.assert_shape(t, (*x.shape[:-1], 1))
+        if x.ndim < self.feat.ndim:
+            raise ValueError("actions must include the feature batch axes")
+        batch = self.feat.shape[:-1]
+        chex.assert_equal_shape_prefix((x, self.feat), len(batch))
+        if not all(jnp.issubdtype(a.dtype, jnp.floating) for a in (t, x, self.feat)):
+            raise ValueError("times, actions, and features must be floating-point")
+        extra = x.ndim - self.feat.ndim
+        feat = self.feat.reshape((*batch, *((1,) * extra), self.feat.shape[-1]))
+        feat = jnp.broadcast_to(feat, (*x.shape[:-1], feat.shape[-1]))
+        phase = t * jnp.exp2(jnp.arange(self.time_dim // 2, dtype=t.dtype))
+        inputs = jnp.concatenate((feat, x, jnp.cos(phase), jnp.sin(phase)), -1)
+        v = self.predict(inputs)
+        chex.assert_equal_shape((v, x))
+        return self.scale * v
+
+    def decode(self, noise: jax.Array) -> jax.Array:
+        """Integrate noise with left-endpoint Euler steps.
+
+        ``noise`` is ``(*batch, *probes, actsize)``, and the actions have the
+        same shape.
+        """
+        chex.assert_shape(noise, (*noise.shape[:-1], self.actsize))
+        if not jnp.issubdtype(noise.dtype, jnp.floating):
+            raise ValueError("noise must be floating-point")
+        if self.reverse:
+            path = jnp.linspace(1.0, 0.0, self.steps + 1, dtype=noise.dtype)
+            times, increments = path[:-1], jnp.diff(path)
+        else:
+            dt = jnp.asarray(1 / self.steps, dtype=noise.dtype)
+            times = jnp.arange(self.steps, dtype=noise.dtype) * dt
+            increments = jnp.full_like(times, dt)
+
+        def step(x, inputs):
+            t, dt = inputs
+            t = jnp.broadcast_to(t, (*x.shape[:-1], 1))
+            return x + dt * self.velocity(t, x), None
+
+        act, _ = jax.lax.scan(step, noise, (times, increments))
+        return act
+
+    def sample(self, key: jax.Array) -> jax.Array:
+        """Transport one Gaussian draw per feature vector."""
+        shape = (*self.feat.shape[:-1], self.actsize)
+        return self.decode(jax.random.normal(key, shape, dtype=self.feat.dtype))
+
+
+@dataclass
+class FlowPolicy:
+    """Produce flow policies from feature vectors.
+
+    The velocity network is a parameter-only :class:`Module`, so sampling and
+    velocity predictions never update state.
+
+    Required protocols::
+
+        net.apply(inputs, net_state) -> (velocity: jax.Array, net_state)
+
+    Attributes:
+        net: Velocity module reading features, actions, and Fourier time
+            features, in that order.
+        actsize: Size of the vector-valued action event.
+        steps: Number of Euler steps.
+        time_dim: Even number of Fourier time features.
+        scale: Multiplier on predicted velocities.
+        reverse: Integrate from time one to zero instead of zero to one.
+
+    Public dataclasses:
+        State: Velocity-module state.
+
+    Public methods:
+        init: Store the velocity-module state.
+        apply: Produce :class:`Flow`.
+    """
+
+    net: Module[jax.Array]
+    actsize: int
+    steps: int = 10
+    time_dim: int = 8
+    scale: float = 1.0
+    reverse: bool = False
+
+    @dataclass
+    class State:
+        """Flow-policy state.
+
+        Attributes:
+            net: Velocity-module state.
+        """
+
+        net: Module.State[jax.Array]
+
+    def __post_init__(self) -> None:
+        """Validate the network and integration settings."""
+        if not isinstance(self.net, Module):
+            raise TypeError("net must be a Module")
+        for name in ("actsize", "steps", "time_dim"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name} must be a positive integer")
+        if not isinstance(self.reverse, bool):
+            raise ValueError("reverse must be a bool")
+        if self.time_dim % 2:
+            raise ValueError("time_dim must be even")
+        if not math.isfinite(self.scale) or self.scale <= 0:
+            raise ValueError("scale must be positive and finite")
+
+    def init(self, net: Module.State[jax.Array]) -> FlowPolicy.State:
+        """Store the velocity-module state."""
+        return self.State(net=net)
+
+    def _predict(self, inputs: jax.Array, state: Module.State[jax.Array]) -> jax.Array:
+        """Apply the velocity module."""
+        v, _ = self.net.apply(inputs, state)
+        return v
+
+    def apply(
+        self,
+        feat: jax.Array,
+        state: FlowPolicy.State,
+    ) -> tuple[Flow, FlowPolicy.State]:
+        """Produce one flow per feature vector without running the network."""
+        _assert_feature_array(feat)
+        if not jnp.issubdtype(feat.dtype, jnp.floating):
+            raise ValueError("features must be floating-point")
+        flow = Flow(
+            feat=feat,
+            predict=jax.tree_util.Partial(self._predict, state=state.net),
+            actsize=self.actsize,
+            steps=self.steps,
+            time_dim=self.time_dim,
+            scale=self.scale,
+            reverse=self.reverse,
+        )
+        return flow, state
