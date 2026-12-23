@@ -10,6 +10,7 @@ Every adapter exposes the same `Env` protocol and can be passed to sampling comp
 | `envpool` | `GymEnv`; any environment supported by the installed EnvPool version | Vectorized host CPU |
 | `gymnax` | `GymnaxEnv`; any environment supported by the installed Gymnax version | Pure JAX |
 | `tabular` | `TabularEnv`; `mid-garnet`, `graph`, `cliffworld`, `cliff-walking`, `four-rooms`, `frozen-lake` | Exact tabular JAX MDPs |
+| `wrapper` | `Scale`; maps actions from `[-1, 1]` to action bounds | Any wrapped environment |
 
 ## Quickstart
 
