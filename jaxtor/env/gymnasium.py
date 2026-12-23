@@ -610,6 +610,14 @@ class CallbackIO:
 class GymEnv:
     """Configured adapter for a mutable Gymnasium-like backend.
 
+    Attributes:
+        obs_shape: Shape of one observation.
+        obs_dtype: Observation dtype.
+        act_shape: Shape of one action.
+        act_dtype: Action dtype.
+        act_low: Lower bounds of a box action space, otherwise ``None``.
+        act_high: Upper bounds of a box action space, otherwise ``None``.
+
     Public dataclasses:
         State: Runtime reference and current observation data.
         Step: One environment transition.
@@ -628,6 +636,8 @@ class GymEnv:
     obs_dtype: np.dtype
     act_shape: tuple[int, ...]
     act_dtype: np.dtype
+    act_low: np.ndarray | None
+    act_high: np.ndarray | None
 
     @dataclass
     class State:
@@ -795,6 +805,8 @@ def _from_factory(
         schema=schema,
         always_vectorized=always_vectorized,
     )
+    low = getattr(action_space, "low", None)
+    high = getattr(action_space, "high", None)
     return GymEnv(
         _spec=spec,
         _io=CallbackIO(factory, spec),
@@ -802,4 +814,6 @@ def _from_factory(
         obs_dtype=schema.obs_dtype,
         act_shape=schema.act_shape,
         act_dtype=schema.act_dtype,
+        act_low=None if low is None else np.asarray(low),
+        act_high=None if high is None else np.asarray(high),
     )

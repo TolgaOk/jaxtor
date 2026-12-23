@@ -4,6 +4,7 @@ import chex
 import jax
 import jax.numpy as jnp
 import jax.random as jrd
+import numpy as np
 import pytest
 from chex import dataclass
 from jaxtor.env import gymnasium
@@ -120,6 +121,25 @@ class ZeroAgent:
 # =============================================================================
 # Init Tests
 # =============================================================================
+
+
+@pytest.mark.parametrize(
+    "name, low, high",
+    [
+        ("Pendulum-v1", [-2.0], [2.0]),
+        ("Hopper-v5", [-1.0] * 3, [1.0] * 3),
+        ("CartPole-v1", None, None),
+    ],
+)
+def test_make_exposes_box_action_bounds(name, low, high):
+    """Box action spaces report their bounds; other spaces report None."""
+    env = gymnasium.make(name)
+
+    if low is None:
+        assert env.act_low is None and env.act_high is None
+    else:
+        np.testing.assert_array_equal(env.act_low, low)
+        np.testing.assert_array_equal(env.act_high, high)
 
 
 def test_init_returns_scalar_state():
