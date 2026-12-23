@@ -693,3 +693,81 @@ class UniformPolicy:
         low = jnp.broadcast_to(jnp.asarray(self.low), shape)
         high = jnp.broadcast_to(jnp.asarray(self.high), shape)
         return Uniform(low=low, high=high), state
+
+
+@dataclass
+class Dirac:
+    """Point mass on one vector-valued action.
+
+    A deterministic actor acts with this action. Exploration noise, if any,
+    comes from a wrapper such as ``OuActor``.
+
+    Attributes:
+        loc: The action, shaped ``(..., action_dim)``.
+
+    Public methods:
+        mode: Return the action.
+    """
+
+    loc: jax.Array
+
+    def mode(self) -> jax.Array:
+        """Return the action."""
+        return self.loc
+
+
+@dataclass
+class DiracPolicy[LocS]:
+    """Produce deterministic policies from feature vectors.
+
+    Action bounds belong to the location transform, for example a final
+    ``tanh`` for actions in ``[-1, 1]``.
+
+    Required protocols::
+
+        loc.apply(feat, loc_state) -> (action: jax.Array, loc_state)
+
+    Attributes:
+        loc: Transform producing actions.
+        actsize: Size of the vector-valued action event.
+
+    Public dataclasses:
+        State: Location-transform state.
+
+    Public methods:
+        init: Store the initialized location state.
+        apply: Produce :class:`Dirac`.
+    """
+
+    loc: Transform[jax.Array, jax.Array, LocS]
+    actsize: int
+
+    @dataclass
+    class State[LocData]:
+        """Dirac-policy child-state tree.
+
+        Attributes:
+            loc: Location-transform state.
+        """
+
+        loc: LocData
+
+    def __post_init__(self) -> None:
+        """Validate the action-event size."""
+        if self.actsize < 1:
+            raise ValueError("actsize must be positive")
+
+    def init(self, loc: LocS) -> DiracPolicy.State[LocS]:
+        """Store the initialized location state."""
+        return self.State(loc=loc)
+
+    def apply(
+        self,
+        feat: jax.Array,
+        state: DiracPolicy.State[LocS],
+    ) -> tuple[Dirac, DiracPolicy.State[LocS]]:
+        """Produce one point-mass policy per feature vector."""
+        _assert_feature_array(feat)
+        loc, loc_state = self.loc.apply(feat, state.loc)
+        chex.assert_shape(loc, (*feat.shape[:-1], self.actsize))
+        return Dirac(loc=loc), self.State(loc=loc_state)

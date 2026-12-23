@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from jaxtor.agent import Greedy, Normal, Softmax, TanhNormal, Uniform
+from jaxtor.agent import Dirac, Greedy, Normal, Softmax, TanhNormal, Uniform
 
 
 def test_normal_sample_can_be_evaluated():
@@ -199,3 +199,15 @@ def test_uniform_samples_fill_their_broadcast_bounds():
     assert jnp.allclose(act.min(axis=0), low, atol=0.05)
     assert jnp.allclose(act.max(axis=0), 2.0, atol=0.05)
     assert jnp.allclose(act.mean(axis=0), jnp.array([0.5, 1.0]), atol=0.1)
+
+
+def test_dirac_mode_is_its_action():
+    """The mode is the stored action, also through jit and vmap."""
+    loc = jnp.array([[0.5, -1.0], [0.0, 0.25]])
+    dist = Dirac(loc=loc)
+
+    mode = jax.jit(lambda d: d.mode())(dist)
+    rows = jax.vmap(lambda d: d.mode())(dist)
+
+    assert jnp.array_equal(mode, loc)
+    assert jnp.array_equal(rows, loc)
