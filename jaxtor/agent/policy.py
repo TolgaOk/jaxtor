@@ -20,7 +20,9 @@ from typing import Protocol
 import chex
 import jax
 import jax.numpy as jnp
+import numpy as np
 from chex import dataclass
+from jax.typing import ArrayLike
 
 _LOG_TWO_PI = math.log(2.0 * math.pi)
 _LOG_TWO = math.log(2.0)
@@ -615,3 +617,77 @@ class GreedyPolicy[QS]:
         q, q_state = self.q.apply(feat, state.q)
         chex.assert_shape(q, (*feat.shape[:-1], None))
         return Greedy(q=q, eps=state.eps), self.State(q=q_state, eps=state.eps)
+
+
+@dataclass
+class Uniform:
+    """Uniform distribution over a box of vector-valued actions.
+
+    Attributes:
+        low: Lower bounds, shaped ``(..., action_dim)``.
+        high: Upper bounds, broadcastable to ``low``.
+
+    Public methods:
+        sample: Draw an action.
+    """
+
+    low: jax.Array
+    high: jax.Array
+
+    def sample(self, key: jax.Array) -> jax.Array:
+        """Draw an action uniformly from ``[low, high)``."""
+        low, high = jnp.broadcast_arrays(self.low, self.high)
+        return jax.random.uniform(key, low.shape, minval=low, maxval=high)
+
+
+@dataclass
+class UniformPolicy:
+    """Produce uniform policies over a box of actions, ignoring features.
+
+    Uniform actions explore before learning, for example while filling a replay
+    buffer. Features set only the batch shape. The default bounds give
+    ``[-1, 1]``, the action range of tanh-squashed policies.
+
+    Attributes:
+        actsize: Size of the vector-valued action event.
+        low: Lower action bounds, broadcastable to ``(actsize,)``.
+        high: Upper action bounds, broadcastable to ``(actsize,)``.
+
+    Public dataclasses:
+        State: Empty state.
+
+    Public methods:
+        init: Return the empty state.
+        apply: Produce :class:`Uniform`.
+    """
+
+    actsize: int
+    low: ArrayLike = -1.0
+    high: ArrayLike = 1.0
+
+    @dataclass
+    class State:
+        """Empty uniform-policy state."""
+
+    def __post_init__(self) -> None:
+        """Validate the action-event size and bounds."""
+        if self.actsize < 1:
+            raise ValueError("actsize must be positive")
+        if np.any(np.asarray(self.low) >= np.asarray(self.high)):
+            raise ValueError("low must be less than high")
+
+    def init(self) -> UniformPolicy.State:
+        """Return the empty state."""
+        return self.State()
+
+    def apply(
+        self,
+        feat: jax.Array,
+        state: UniformPolicy.State,
+    ) -> tuple[Uniform, UniformPolicy.State]:
+        """Produce one uniform policy per feature vector."""
+        _assert_feature_array(feat)
+        shape = (*feat.shape[:-1], self.actsize)
+        low = jnp.broadcast_to(jnp.asarray(self.low), shape)
+        high = jnp.broadcast_to(jnp.asarray(self.high), shape)
+        return Uniform(low=low, high=high), state

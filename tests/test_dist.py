@@ -4,7 +4,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from jaxtor.agent import Greedy, Normal, Softmax, TanhNormal
+from jaxtor.agent import Greedy, Normal, Softmax, TanhNormal, Uniform
 
 
 def test_normal_sample_can_be_evaluated():
@@ -185,3 +185,17 @@ def test_greedy_explores_at_its_rate():
     act = jax.jit(jax.vmap(dist.sample))(jax.random.split(jax.random.key(4), 20_000))
 
     assert abs(float(jnp.mean(act != 1)) - 0.3 * 3 / 4) < 0.015
+
+
+def test_uniform_samples_fill_their_broadcast_bounds():
+    """Samples stay in [low, high) and spread across the whole box."""
+    low = jnp.array([-1.0, 0.0])
+    dist = Uniform(low=low, high=jnp.array(2.0))
+
+    act = jax.jit(jax.vmap(dist.sample))(jax.random.split(jax.random.key(5), 2048))
+
+    assert act.shape == (2048, 2)
+    assert jnp.all(act >= low) and jnp.all(act < 2.0)
+    assert jnp.allclose(act.min(axis=0), low, atol=0.05)
+    assert jnp.allclose(act.max(axis=0), 2.0, atol=0.05)
+    assert jnp.allclose(act.mean(axis=0), jnp.array([0.5, 1.0]), atol=0.1)

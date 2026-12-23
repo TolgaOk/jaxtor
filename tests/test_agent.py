@@ -26,6 +26,8 @@ from jaxtor.agent import (
     SoftmaxPolicy,
     TanhNormal,
     TanhPolicy,
+    Uniform,
+    UniformPolicy,
     Value,
     combine,
     partition,
@@ -542,6 +544,43 @@ def test_tanh_policy_rejects_nonpositive_actsize():
     """The action event needs at least one dimension."""
     with pytest.raises(ValueError, match="actsize must be positive"):
         TanhPolicy(loc=ActionValues(), log_scale=ActionValues(), actsize=0)
+
+
+def test_uniform_policy_acts_within_its_bounds_for_any_batch():
+    """An Actor with a UniformPolicy samples bounded actions shaped by features."""
+    low, high = jnp.array([-2.0, 0.0, -1.0]), jnp.array([2.0, 1.0, -0.5])
+    policy = UniformPolicy(actsize=3, low=low, high=high)
+    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
+    actor = Actor(body=Body(), policy=policy)
+    state = actor.init(jax.random.key(0), body=zero, policy=policy.init())
+    features = jnp.ones((4, 5, 2))
+
+    pi, _ = jax.jit(policy.apply)(features, policy.init())
+    act, acted = jax.jit(actor.act)(features, state)
+    again, _ = jax.jit(actor.act)(features, acted)
+    unit, _ = UniformPolicy(actsize=3).apply(features, policy.init())
+
+    assert isinstance(pi, Uniform)
+    chex.assert_shape([pi.low, pi.high, act], (4, 5, 3))
+    assert jnp.all(act >= low) and jnp.all(act < high)
+    assert not jnp.allclose(act, again)
+    assert jnp.all(unit.low == -1.0) and jnp.all(unit.high == 1.0)
+    with pytest.raises(TypeError, match="requires a policy with mode"):
+        replace(actor, deterministic=True).act(features, state)
+
+
+@pytest.mark.parametrize(
+    "kwargs, message",
+    [
+        (dict(actsize=0), "actsize must be positive"),
+        (dict(actsize=2, low=1.0, high=1.0), "low must be less than high"),
+        (dict(actsize=2, low=jnp.array([-1.0, 2.0])), "low must be less than high"),
+    ],
+)
+def test_uniform_policy_rejects_invalid_configuration(kwargs, message):
+    """The action event needs a dimension and every bound a positive width."""
+    with pytest.raises(ValueError, match=message):
+        UniformPolicy(**kwargs)
 
 
 def test_actor_critic_act_evaluates_only_action_dependencies():

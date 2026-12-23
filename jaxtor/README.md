@@ -4,9 +4,9 @@
 | --- | --- |
 | Models | `Module`, `NormModel` |
 | Value heads | `Value`, `QValue`, `QsaValue` |
-| Policy heads | `SoftmaxPolicy`, `NormalPolicy`, `TanhPolicy`, `QuadPolicy`, `GreedyPolicy` |
+| Policy heads | `SoftmaxPolicy`, `NormalPolicy`, `TanhPolicy`, `QuadPolicy`, `GreedyPolicy`, `UniformPolicy` |
 | Agents | `Actor`, `ActorCritic`, `OuActor` |
-| Policy objects | `Softmax`, `Normal`, `TanhNormal`, `Quad`, `Greedy`, `Evaluation` |
+| Policy objects | `Softmax`, `Normal`, `TanhNormal`, `Quad`, `Greedy`, `Uniform`, `Evaluation` |
 | Environments | `GymEnv`, `GymnaxEnv`, `TabularEnv`, `Scale` |
 | Sampling | `Mc`, `VecMc`, `Imc`, `Roll`, `EpisodeStats`, `Sweep`, `ExpSweep` |
 | Evaluation | `McEval`, `TabularEval`, `optimal_q` |
