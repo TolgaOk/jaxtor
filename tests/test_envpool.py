@@ -82,11 +82,13 @@ class RandomAgent:
 
 
 def test_make_returns_env_with_shapes():
-    """make() reports the per-env obs/action shapes of the MuJoCo env."""
+    """make() reports the per-env obs/action shapes and bounds of the MuJoCo env."""
     env = _make_env()
 
     assert env.obs_shape == (OBS_DIM,)
     assert env.act_shape == (ACT_DIM,)
+    np.testing.assert_array_equal(env.act_low, -np.ones(ACT_DIM))
+    np.testing.assert_array_equal(env.act_high, np.ones(ACT_DIM))
 
 
 def test_init_returns_scalar_state():

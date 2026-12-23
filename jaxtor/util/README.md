@@ -10,6 +10,7 @@ Utility components provide explicit state for normalization, running statistics,
 | `ObsNorm` | Normalizes observations and updates their statistics explicitly. |
 | `RewardNorm` | Normalizes rewards using the variance of rolling discounted returns. |
 | `Minibatches` | Shuffles aligned pytrees and splits them into equal-sized minibatches. |
+| `Replay` | Stores aligned pytrees in a fixed-capacity ring and samples them uniformly. |
 
 ## Quickstart
 

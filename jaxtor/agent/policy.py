@@ -15,14 +15,14 @@ The final input axis contains features; arbitrary leading axes are preserved.
 from __future__ import annotations
 
 import math
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 import chex
 import jax
 import jax.numpy as jnp
+import numpy as np
 from chex import dataclass
-
-_LOG_TWO_PI = math.log(2.0 * math.pi)
+from jax.typing import ArrayLike
 
 
 def _assert_feature_array(x: jax.Array) -> None:
@@ -64,6 +64,8 @@ class Normal:
         mode: Return the distribution location.
     """
 
+    _LOG_TWO_PI: ClassVar[float] = math.log(2.0 * math.pi)
+
     loc: jax.Array
     log_scale: jax.Array
 
@@ -80,13 +82,13 @@ class Normal:
     ) -> jax.Array:
         """Compute joint log-probability over the final event axis."""
         standardized = (act - loc) * jnp.exp(-log_scale)
-        logp = -0.5 * (standardized**2 + 2.0 * log_scale + _LOG_TWO_PI)
+        logp = -0.5 * (standardized**2 + 2.0 * log_scale + Normal._LOG_TWO_PI)
         return jnp.sum(logp, axis=-1)
 
     @staticmethod
     def _entropy(log_scale: jax.Array) -> jax.Array:
         """Compute joint entropy over the final event axis."""
-        entropy = log_scale + 0.5 * (1.0 + _LOG_TWO_PI)
+        entropy = log_scale + 0.5 * (1.0 + Normal._LOG_TWO_PI)
         return jnp.sum(entropy, axis=-1)
 
     def sample(self, key: jax.Array) -> jax.Array:
@@ -279,6 +281,143 @@ class NormalPolicy[LocS, LogScaleS]:
         chex.assert_shape(log_scale, shape)
         return (
             Normal(loc=loc, log_scale=log_scale),
+            self.State(loc=loc_state, log_scale=log_scale_state),
+        )
+
+
+@dataclass
+class TanhNormal:
+    """Diagonal Normal over one vector-valued event axis, squashed by ``tanh``.
+
+    Actions lie in ``(-1, 1)``. Log-densities include the change of variables
+    ``-sum log(1 - tanh(u) ** 2)``, computed stably from the pre-squash value
+    ``u``. The entropy has no closed form, so there is no ``evaluate``.
+
+    Attributes:
+        loc: Pre-squash location, shaped ``(..., action_dim)``.
+        log_scale: Pre-squash log standard deviation, broadcastable to ``loc``.
+
+    Public methods:
+        sample: Draw a bounded action.
+        sample_logp: Draw a bounded action and its log-density.
+        logp: Compute the log-density of bounded actions.
+        mode: Return ``tanh(loc)``.
+    """
+
+    _LOG_TWO_PI: ClassVar[float] = math.log(2.0 * math.pi)
+    _LOG_TWO: ClassVar[float] = math.log(2.0)
+    _EDGE: ClassVar[float] = 1e-6
+
+    loc: jax.Array
+    log_scale: jax.Array
+
+    def _broadcast(self) -> tuple[jax.Array, jax.Array]:
+        """Broadcast location and log-scale to a common parameter shape."""
+        loc, log_scale = jnp.broadcast_arrays(self.loc, self.log_scale)
+        return loc, log_scale
+
+    def _pre(self, key: jax.Array) -> jax.Array:
+        """Draw a pre-squash Normal sample."""
+        loc, log_scale = self._broadcast()
+        return loc + jnp.exp(log_scale) * jax.random.normal(key, loc.shape)
+
+    def _logp(self, pre: jax.Array) -> jax.Array:
+        """Compute the bounded log-density from pre-squash values."""
+        loc, log_scale = self._broadcast()
+        standardized = (pre - loc) * jnp.exp(-log_scale)
+        normal = -0.5 * (standardized**2 + 2.0 * log_scale + self._LOG_TWO_PI)
+        log_det = 2.0 * (self._LOG_TWO - pre - jax.nn.softplus(-2.0 * pre))
+        return jnp.sum(normal - log_det, axis=-1)
+
+    def sample(self, key: jax.Array) -> jax.Array:
+        """Draw a bounded action."""
+        return jnp.tanh(self._pre(key))
+
+    def sample_logp(self, key: jax.Array) -> tuple[jax.Array, jax.Array]:
+        """Draw a bounded action and its log-density without inverting ``tanh``."""
+        pre = self._pre(key)
+        return jnp.tanh(pre), self._logp(pre)
+
+    def logp(self, act: jax.Array) -> jax.Array:
+        """Compute the log-density of actions, clipped strictly inside ``(-1, 1)``."""
+        edge = 1.0 - self._EDGE
+        return self._logp(jnp.arctanh(jnp.clip(act, -edge, edge)))
+
+    def mode(self) -> jax.Array:
+        """Return the squashed location."""
+        loc, _ = self._broadcast()
+        return jnp.tanh(loc)
+
+
+@dataclass
+class TanhPolicy[LocS, LogScaleS]:
+    """Produce tanh-squashed diagonal-Normal policies from feature vectors.
+
+    Required protocols::
+
+        loc.apply(feat, loc_state) -> (location: jax.Array, loc_state)
+        log_scale.apply(feat, log_scale_state)
+            -> (log_scale: jax.Array, log_scale_state)
+
+    Attributes:
+        loc: Transform producing pre-squash locations.
+        log_scale: Transform producing pre-squash log standard deviations.
+        actsize: Size of the vector-valued action event.
+
+    Public dataclasses:
+        State: Complete child-state tree.
+
+    Public methods:
+        init: Combine initialized child states.
+        apply: Produce :class:`TanhNormal`.
+    """
+
+    loc: Transform[jax.Array, jax.Array, LocS]
+    log_scale: Transform[jax.Array, jax.Array, LogScaleS]
+    actsize: int
+
+    @dataclass
+    class State[LocData, LogScaleData]:
+        """Tanh-policy child-state tree.
+
+        Attributes:
+            loc: Location-transform state.
+            log_scale: Log-scale-transform state.
+        """
+
+        loc: LocData
+        log_scale: LogScaleData
+
+    def __post_init__(self) -> None:
+        """Validate the action-event size."""
+        if self.actsize < 1:
+            raise ValueError("actsize must be positive")
+
+    def init(
+        self,
+        loc: LocS,
+        log_scale: LogScaleS,
+    ) -> TanhPolicy.State[LocS, LogScaleS]:
+        """Combine initialized child states."""
+        return self.State(loc=loc, log_scale=log_scale)
+
+    def apply(
+        self,
+        feat: jax.Array,
+        state: TanhPolicy.State[LocS, LogScaleS],
+    ) -> tuple[TanhNormal, TanhPolicy.State[LocS, LogScaleS]]:
+        """Produce one tanh-squashed Normal policy per feature vector."""
+        _assert_feature_array(feat)
+        loc, loc_state = self.loc.apply(feat, state.loc)
+        log_scale, log_scale_state = self.log_scale.apply(
+            feat,
+            state.log_scale,
+        )
+        shape = (*feat.shape[:-1], self.actsize)
+        chex.assert_shape(loc, shape)
+        chex.assert_shape(log_scale, shape)
+        return (
+            TanhNormal(loc=loc, log_scale=log_scale),
             self.State(loc=loc_state, log_scale=log_scale_state),
         )
 
@@ -480,3 +619,77 @@ class GreedyPolicy[QS]:
         q, q_state = self.q.apply(feat, state.q)
         chex.assert_shape(q, (*feat.shape[:-1], None))
         return Greedy(q=q, eps=state.eps), self.State(q=q_state, eps=state.eps)
+
+
+@dataclass
+class Uniform:
+    """Uniform distribution over a box of vector-valued actions.
+
+    Attributes:
+        low: Lower bounds, shaped ``(..., action_dim)``.
+        high: Upper bounds, broadcastable to ``low``.
+
+    Public methods:
+        sample: Draw an action.
+    """
+
+    low: jax.Array
+    high: jax.Array
+
+    def sample(self, key: jax.Array) -> jax.Array:
+        """Draw an action uniformly from ``[low, high)``."""
+        low, high = jnp.broadcast_arrays(self.low, self.high)
+        return jax.random.uniform(key, low.shape, minval=low, maxval=high)
+
+
+@dataclass
+class UniformPolicy:
+    """Produce uniform policies over a box of actions, ignoring features.
+
+    Uniform actions explore before learning, for example while filling a replay
+    buffer. Features set only the batch shape. The default bounds give
+    ``[-1, 1]``, the action range of tanh-squashed policies.
+
+    Attributes:
+        actsize: Size of the vector-valued action event.
+        low: Lower action bounds, broadcastable to ``(actsize,)``.
+        high: Upper action bounds, broadcastable to ``(actsize,)``.
+
+    Public dataclasses:
+        State: Empty state.
+
+    Public methods:
+        init: Return the empty state.
+        apply: Produce :class:`Uniform`.
+    """
+
+    actsize: int
+    low: ArrayLike = -1.0
+    high: ArrayLike = 1.0
+
+    @dataclass
+    class State:
+        """Empty uniform-policy state."""
+
+    def __post_init__(self) -> None:
+        """Validate the action-event size and bounds."""
+        if self.actsize < 1:
+            raise ValueError("actsize must be positive")
+        if np.any(np.asarray(self.low) >= np.asarray(self.high)):
+            raise ValueError("low must be less than high")
+
+    def init(self) -> UniformPolicy.State:
+        """Return the empty state."""
+        return self.State()
+
+    def apply(
+        self,
+        feat: jax.Array,
+        state: UniformPolicy.State,
+    ) -> tuple[Uniform, UniformPolicy.State]:
+        """Produce one uniform policy per feature vector."""
+        _assert_feature_array(feat)
+        shape = (*feat.shape[:-1], self.actsize)
+        low = jnp.broadcast_to(jnp.asarray(self.low), shape)
+        high = jnp.broadcast_to(jnp.asarray(self.high), shape)
+        return Uniform(low=low, high=high), state
