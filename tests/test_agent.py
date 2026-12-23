@@ -24,6 +24,8 @@ from jaxtor.agent import (
     QValue,
     Softmax,
     SoftmaxPolicy,
+    TanhNormal,
+    TanhPolicy,
     Value,
     combine,
     partition,
@@ -506,6 +508,40 @@ def test_normal_policy_threads_its_child_states():
 
     chex.assert_shape(pi.loc, (3, 2))
     chex.assert_shape(pi.log_scale, (3, 2))
+
+
+def test_tanh_policy_threads_its_child_states_into_bounded_actions():
+    """Location and log-scale states produce a TanhNormal that an Actor uses."""
+    features = jnp.ones((3, 2))
+    loc_net = Module(static=Dense(weight=None, bias=None))
+    scale_net = Module(static=Dense(weight=None, bias=None))
+    policy = TanhPolicy(loc=loc_net, log_scale=scale_net, actsize=2)
+    policy_state = policy.init(
+        loc=loc_net.init(Dense(weight=jnp.eye(2), bias=jnp.zeros(2))),
+        log_scale=scale_net.init(
+            Dense(weight=jnp.zeros((2, 2)), bias=jnp.full(2, -0.5))
+        ),
+    )
+    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
+    actor = Actor(body=Body(), policy=policy)
+    state = actor.init(jax.random.key(0), body=zero, policy=policy_state)
+
+    pi, _ = jax.jit(policy.apply)(features, policy_state)
+    act, _ = jax.jit(actor.act)(features, state)
+    mode, _ = jax.jit(replace(actor, deterministic=True).act)(features, state)
+
+    assert isinstance(pi, TanhNormal)
+    chex.assert_shape(pi.loc, (3, 2))
+    chex.assert_shape(pi.log_scale, (3, 2))
+    chex.assert_shape(act, (3, 2))
+    assert jnp.all(jnp.abs(act) < 1)
+    assert jnp.allclose(mode, jnp.tanh(features))
+
+
+def test_tanh_policy_rejects_nonpositive_actsize():
+    """The action event needs at least one dimension."""
+    with pytest.raises(ValueError, match="actsize must be positive"):
+        TanhPolicy(loc=ActionValues(), log_scale=ActionValues(), actsize=0)
 
 
 def test_actor_critic_act_evaluates_only_action_dependencies():

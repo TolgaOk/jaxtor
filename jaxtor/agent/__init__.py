@@ -21,6 +21,8 @@ from jaxtor.agent.policy import Quad as Quad
 from jaxtor.agent.policy import QuadPolicy as QuadPolicy
 from jaxtor.agent.policy import Softmax as Softmax
 from jaxtor.agent.policy import SoftmaxPolicy as SoftmaxPolicy
+from jaxtor.agent.policy import TanhNormal as TanhNormal
+from jaxtor.agent.policy import TanhPolicy as TanhPolicy
 from jaxtor.agent.value import QsaValue as QsaValue
 from jaxtor.agent.value import QValue as QValue
 from jaxtor.agent.value import Value as Value
