@@ -11,6 +11,7 @@ Utility components provide explicit state for normalization, running statistics,
 | `RewardNorm` | Normalizes rewards using the variance of rolling discounted returns. |
 | `Minibatches` | Shuffles aligned pytrees and splits them into equal-sized minibatches. |
 | `Replay` | Stores aligned pytrees in a fixed-capacity ring and samples them uniformly. |
+| `Prioritized` | Wraps `Replay` with per-slot priorities and samples in proportion to them. |
 
 ## Quickstart
 

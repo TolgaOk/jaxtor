@@ -10,5 +10,5 @@
 | Environments | `GymEnv`, `GymnaxEnv`, `TabularEnv`, `Scale` |
 | Sampling | `Mc`, `VecMc`, `Imc`, `Roll`, `EpisodeStats`, `Sweep`, `ExpSweep` |
 | Evaluation | `McEval`, `TabularEval`, `optimal_q` |
-| Utilities | `RunningStats`, `ObsNorm`, `RewardNorm`, `Minibatches`, `Replay` |
+| Utilities | `RunningStats`, `ObsNorm`, `RewardNorm`, `Minibatches`, `Replay`, `Prioritized` |
 | State | `Param`, `Partition`, `partition`, `combine` |
