@@ -628,7 +628,7 @@ requires-dist = [
     { name = "jaxdp", marker = "extra == 'env'", specifier = ">=0.4.1,<0.5" },
     { name = "jaxdp", marker = "extra == 'example'", specifier = ">=0.4.1,<0.5" },
     { name = "jaxtyping", marker = "extra == 'env'", specifier = ">=0.3.11" },
-    { name = "mjnax", marker = "extra == 'env'", specifier = ">=0.2.0,<0.3" },
+    { name = "mjnax", marker = "extra == 'env'", specifier = ">=0.3.0,<0.4" },
     { name = "optax", marker = "extra == 'example'", specifier = ">=0.2.9" },
     { name = "rlax", marker = "extra == 'example'", specifier = ">=0.1.9" },
     { name = "tyro", marker = "extra == 'example'", specifier = ">=1.0.6" },
@@ -783,7 +783,7 @@ wheels = [
 
 [[package]]
 name = "mjnax"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "chex" },
@@ -793,9 +793,9 @@ dependencies = [
     { name = "mujoco" },
     { name = "mujoco-mjx" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/60/1f/c44a1aa8c76ff40bdcfa0563a9a92bbf2c8a21bd32dd02c096de540e879e/mjnax-0.2.0.tar.gz", hash = "sha256:13a1a8b2db0d7743e57578214991c8c8989ecacebc828cffd8f153b93f1885de", size = 89820, upload-time = "2026-12-22T08:43:37.138Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b0/58/6cd751055c7b99e554aa7799eae4a24dcd6b9c5b1941b443fe60d1d5add8/mjnax-0.3.0.tar.gz", hash = "sha256:53434c580a3a37035d5a3b6540983291baee2b4020702317ab79bcb3ded4a03f", size = 89361, upload-time = "2026-12-23T20:13:42.426Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/22/25/dd9457cd71140eb3b31f765fd3f56a1db2cdb48ee42d30130b5fae185a23/mjnax-0.2.0-py3-none-any.whl", hash = "sha256:68a38d0988ccaf1fcdba40b2e1a53726480c6aef355fd455b37d50349590cd0f", size = 138167, upload-time = "2026-12-22T08:43:36.12Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/37/b12e9ffa6c673bdef6a18b7fbe105af18e67775b033da0d39cf586b63c34/mjnax-0.3.0-py3-none-any.whl", hash = "sha256:0eb6e6e5e435c96b0d409b74af116c11b3f2cf2e861760352af417cb0b361dbc", size = 137846, upload-time = "2026-12-23T20:13:41.251Z" },
 ]
 
 [[package]]
