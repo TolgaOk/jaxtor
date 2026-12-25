@@ -10,7 +10,7 @@ Every adapter exposes the same `Env` protocol and can be passed to sampling comp
 | `envpool` | `GymEnv`; any environment supported by the installed EnvPool version | Vectorized host CPU |
 | `gymnax` | `GymnaxEnv`; any environment supported by the installed Gymnax version | Pure JAX |
 | `tabular` | `TabularEnv`; `mid-garnet`, `graph`, `cliffworld`, `cliff-walking`, `four-rooms`, `frozen-lake` | Exact tabular JAX MDPs |
-| `wrapper` | `Scale`; maps actions from `[-1, 1]` to action bounds | Any wrapped environment |
+| `wrapper` | `Scale`, `TanhEnv`; map actions from `[-1, 1]` to bounds, or squash them with `tanh` | Any wrapped environment |
 
 ## Quickstart
 
@@ -57,6 +57,19 @@ mc = Mc(env=env, max_eps_len=1000)
 ```
 
 Keep mjnax's default `autoreset="off"` so that `Mc` owns episode resets and time limits.
+
+### Bounded actions
+
+`TanhEnv` squashes actions with `tanh` before stepping the wrapped environment; wrap `Scale` for bounds other than `(-1, 1)`:
+
+```python
+from jaxtor.env.wrapper import Scale, TanhEnv
+
+env = TanhEnv(env=mjnax.env.make("playground/CheetahRun"))
+env = TanhEnv(env=Scale(env=inner, low=low, high=high))
+```
+
+`Mc` records the action it passes to `step`, so transitions keep the unbounded action that the policy produced.
 
 ### Tabular environments
 

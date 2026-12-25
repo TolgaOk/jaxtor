@@ -15,6 +15,8 @@ from jaxtor.agent.model import partition as partition
 from jaxtor.agent.policy import Dirac as Dirac
 from jaxtor.agent.policy import DiracPolicy as DiracPolicy
 from jaxtor.agent.policy import Evaluation as Evaluation
+from jaxtor.agent.policy import Flow as Flow
+from jaxtor.agent.policy import FlowPolicy as FlowPolicy
 from jaxtor.agent.policy import Greedy as Greedy
 from jaxtor.agent.policy import GreedyPolicy as GreedyPolicy
 from jaxtor.agent.policy import Normal as Normal

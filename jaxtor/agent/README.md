@@ -55,6 +55,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `GreedyPolicy` | Features, a transform ending in finite-action values, and an exploration probability in its state. | A `Greedy` policy. |
 | `UniformPolicy` | Features, used only for their batch shape, and action bounds. | A `Uniform` distribution over the bounds. |
 | `DiracPolicy` | Features and an action transform. | A `Dirac` point mass. |
+| `FlowPolicy` | Features and a parameter-only velocity `Module`. | A `Flow` policy. |
 
 ### Policy objects
 
@@ -67,6 +68,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `Greedy` | Finite-action values and an exploration probability; a key for `sample`. | An epsilon-greedy action, the greedy action through `mode`, or `Q(s, .)` as `q`. |
 | `Uniform` | Lower and upper bounds; a key for `sample`. | A vector action drawn uniformly between the bounds. |
 | `Dirac` | An action. | The action through `mode`. |
+| `Flow` | Features and bound velocity parameters; a key for `sample`, noise for `decode`. | A continuous action by Euler integration, or velocities through `velocity`. |
 | `Evaluation` | Log-probability and entropy arrays. | A methodless result containing `logp` and `entropy`. |
 
 ### State helpers
@@ -124,6 +126,21 @@ action, state = agent.act(obs, state)
 quad, state = agent.pi(obs, state)
 q, value = quad.q(action), quad.v
 ```
+
+Use `FlowPolicy` for a continuous policy without a density:
+
+```python
+from jaxtor.agent import ActorCritic, FlowPolicy, Value
+
+pi = FlowPolicy(net=velocity_net, actsize=actsize, steps=10)
+agent = ActorCritic(body=body, policy=pi, value=Value(net=value_net))
+
+out, state = agent.vpi(obs, state)
+velocity = out.pi.velocity(t, noisy_action)
+action, state = agent.act(obs, state)
+```
+
+A `Flow` has no `mode`, so it acts only stochastically.
 
 Wrap a deterministic actor when physical control benefits from persistent exploration:
 

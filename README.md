@@ -77,6 +77,7 @@ Single-script implementations of common RL algorithms.
 - [`examples/sac.py`](examples/sac.py): [SAC](https://arxiv.org/abs/1812.05905) on HalfCheetah-v4 (`gymnasium`)
 - [`examples/td7.py`](examples/td7.py): [TD7](https://arxiv.org/abs/2306.02451) on HalfCheetah-v4 (`gymnasium`)
 - [`examples/iql.py`](examples/iql.py): [IQL](https://arxiv.org/abs/2110.06169) on D4RL halfcheetah-medium-v2 (`mjnax`)
+- [`examples/fpo.py`](examples/fpo.py): [FPO](https://arxiv.org/abs/2507.21053) on MuJoCo Playground tasks (`mjnax`)
 
 ## Citation
 
