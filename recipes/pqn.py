@@ -1,14 +1,10 @@
 """PQN for discrete-action Gymnax environments with explicit Jaxtor components.
 
-Parallel Q-learning (PQN, Gallici et al.) learns action values from vectorized
-rollouts without a replay buffer or a target network. Layer normalization in
-the Q network keeps the bootstrapped targets stable. Each iteration anneals
-exploration, collects a fixed sequence with an epsilon-greedy actor, freezes
-Q(λ) targets, and reuses them for several epochs of minibatch updates.
-
-CartPole-v1 is the default, with the hyperparameters of purejaxql's
-``pqn_cartpole.yaml``. Other tasks with vector observations and discrete
-actions may need different hyperparameters. Terminated transitions do not
+Parallel Q-learning learns action values from vectorized rollouts without a
+replay buffer or a target network; layer normalization in the Q network keeps
+the bootstrapped targets stable. Each iteration anneals exploration, collects a
+sequence with an epsilon-greedy actor, freezes Q(λ) targets, and reuses them
+for several epochs of minibatch updates. Terminated transitions do not
 bootstrap; truncated transitions bootstrap from their true successor
 observation. Evaluation acts greedily.
 
@@ -34,13 +30,32 @@ Components::
         └── Imc
             ├── greedy agent
             └── mc
+
+Flow::
+
+    Main loop ↻
+    ├→ anneal exploration
+    ├→ collect a sequence from every environment
+    ├→ scale rewards and compute Q(λ) targets
+    ├→ epochs ↻
+    │   ├→ shuffle minibatches
+    │   └→ minibatches ↻
+    │       └→ Q loss → gradients → update
+    └→ periodically
+        ├→ report training metrics
+        └→ evaluate greedy agent
+
+Paper::
+
+    Simplifying Deep Temporal Difference Learning (Gallici et al., 2024)
+    https://arxiv.org/abs/2407.04811
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass as static_dataclass
 from dataclasses import replace
-from typing import Any
+from typing import Any, Literal
 
 import chex
 import equinox as eqx
@@ -70,57 +85,45 @@ from jaxtor.util import Minibatches
 class Config:
     """Command-line PQN configuration."""
 
-    env_id: str = "CartPole-v1"
-    n_iters: int = 250
-    n_envs: int = 32
-    n_eval_envs: int = 16
-    seq_len: int = 64
-    n_epochs: int = 4
-    n_batches: int = 16
-    hidden_size: int = 256
-    lr: float = 1e-4
-    eps_start: float = 1.0
-    eps_finish: float = 0.2
-    eps_decay: float = 0.2
-    max_grad_norm: float = 10.0
-    rew_scale: float = 0.1
-    gamma: float = 0.99
-    trace_lambda: float = 0.95
-    max_eps_len: int = 500
-    eval_freq: int = 25
-    seed: int = 0
+    env_id: Literal["CartPole-v1", "Acrobot-v1"] = "CartPole-v1"  # Gymnax task.
+    n_iters: int = 250  # Training iterations.
+    n_envs: int = 32  # Parallel training environments.
+    n_eval_envs: int = 16  # Parallel evaluation environments.
+    seq_len: int = 64  # Steps per environment in each iteration.
+    n_epochs: int = 4  # Passes over each collected sequence.
+    n_batches: int = 16  # Minibatches per pass.
+    hidden_size: int = 256  # Width of the Q network.
+    lr: float = 1e-4  # Initial RAdam learning rate, decayed linearly to zero.
+    eps_start: float = 1.0  # Initial exploration probability.
+    eps_finish: float = 0.2  # Final exploration probability.
+    eps_decay: float = 0.2  # Fraction of iterations spent annealing exploration.
+    max_grad_norm: float = 10.0  # Global gradient-norm clip.
+    rew_scale: float = 0.1  # Reward scale.
+    gamma: float = 0.99  # Discount factor.
+    trace_lambda: float = 0.95  # Q(lambda) trace decay.
+    max_eps_len: int = 500  # Episode time limit.
+    eval_freq: int = 25  # Iterations between evaluations.
+    seed: int = 0  # Random seed.
 
 
 @dataclass
 class Batch:
-    """Raw observations and fixed Q(λ) targets.
+    """Raw observations and fixed Q(λ) targets."""
 
-    Attributes:
-        obs: Observations with leading environment and time axes.
-        act: Actions taken by the epsilon-greedy behavior policy.
-        ret: Fixed Q(λ) targets for those actions.
-    """
-
-    obs: jax.Array
-    act: jax.Array
-    ret: chex.Array
+    obs: jax.Array  # Observations, environment and time leading.
+    act: jax.Array  # Epsilon-greedy actions.
+    ret: chex.Array  # Q(λ) targets.
 
 
 @dataclass
 class State:
-    """Sampler, optimizer, episode statistics, and shuffle key.
+    """PQN training state."""
 
-    Attributes:
-        sample: Complete interaction state, including the agent and environments.
-        opt: Optimizer state for marked agent parameters.
-        episodes: Episode statistics accumulated across collection windows.
-        key: Key for the next epoch shuffle.
-    """
-
-    sample: Imc.State
-    opt: optax.OptState
-    episodes: EpisodeStats.State
-    key: jax.Array
+    sample: Imc.State  # Environments and the agent.
+    eval: Imc.State  # Evaluation environments and agent.
+    opt: optax.OptState  # Optimizer state.
+    episodes: EpisodeStats.State  # Training-episode statistics.
+    key: jax.Array  # Minibatch shuffling.
 
 
 def train(cfg: Config) -> State:
@@ -132,11 +135,7 @@ def train(cfg: Config) -> State:
 
     env = gymnax.make(cfg.env_id)
     obs_shape = tuple(env.env.observation_space(env.params).shape)
-    if len(obs_shape) != 1:
-        raise ValueError("the PQN recipe requires vector observations")
-    nact = getattr(env.env.action_space(env.params), "n", None)
-    if nact is None:
-        raise ValueError("the PQN recipe requires a discrete action space")
+    nact = int(env.env.action_space(env.params).n)
 
     body_net, body_net_state = Module.split(
         eqx.nn.Sequential(
@@ -150,10 +149,8 @@ def train(cfg: Config) -> State:
             ]
         )
     )
-    q_net, q_net_state = Module.split(
-        eqx.nn.Linear(cfg.hidden_size, int(nact), key=q_key)
-    )
-    q = QValue(net=q_net, nact=int(nact))
+    q_net, q_net_state = Module.split(eqx.nn.Linear(cfg.hidden_size, nact, key=q_key))
+    q = QValue(net=q_net, nact=nact)
     pi = GreedyPolicy(q=q)
     agent = Actor(body=body_net, policy=pi)
     eps = optax.linear_schedule(
@@ -215,6 +212,7 @@ def train(cfg: Config) -> State:
         )
         state = State(
             sample=replace(sample, agent=combine(params, parts.frozen)),
+            eval=state.eval,
             opt=opt,
             episodes=episodes,
             key=key,
@@ -234,16 +232,16 @@ def train(cfg: Config) -> State:
             ),
             agent_state,
         ),
+        eval=eval_imc.init(
+            mc.init(
+                jrd.split(eval_mc_key, cfg.n_eval_envs),
+                jax.vmap(env.init)(jrd.split(eval_env_key, cfg.n_eval_envs)),
+            ),
+            agent_state,
+        ),
         opt=optim.init(partition(agent_state).params),
         episodes=episode_stats.init((cfg.n_envs,)),
         key=update_key,
-    )
-    eval_state = eval_imc.init(
-        mc.init(
-            jrd.split(eval_mc_key, cfg.n_eval_envs),
-            jax.vmap(env.init)(jrd.split(eval_env_key, cfg.n_eval_envs)),
-        ),
-        agent_state,
     )
 
     for iteration in range(1, cfg.n_iters + 1):
@@ -251,9 +249,10 @@ def train(cfg: Config) -> State:
         if iteration % cfg.eval_freq == 0:
             train_metrics, episodes = episode_stats.drain(state.episodes)
             state = replace(state, episodes=episodes)
-            eval_metrics, _ = evaluate(replace(eval_state, agent=state.sample.agent))
+            eval_metrics, _ = evaluate(replace(state.eval, agent=state.sample.agent))
+            step = iteration * cfg.n_envs * cfg.seq_len
             print(
-                f"iter={iteration:3d}  loss={float(metrics['loss']):.4f}"
+                f"step={step:7d}  loss={float(metrics['loss']):.4f}"
                 f"  q={float(metrics['q']):.2f}"
                 f"  train={float(train_metrics.avg_eps_rew):.1f}"
                 f"  eval={float(eval_metrics.avg_eps_rew):.1f}"
