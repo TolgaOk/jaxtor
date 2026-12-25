@@ -1,5 +1,6 @@
 """Comprehensive tests for tabular environment functionality."""
 
+import chex
 import jax
 import jax.numpy as jnp
 import pytest
@@ -565,7 +566,7 @@ def test_jit_init():
     config = tabular.garnet.Config(state_size=10, action_size=4)
     env = tabular.garnet.make(config)
 
-    jit_init = jax.jit(env.init)
+    jit_init = chex.chexify(jax.jit(env.init), async_check=False)
 
     key = jax.random.PRNGKey(0)
     state = jit_init(key)
@@ -633,7 +634,7 @@ def test_jit_full_episode():
     config = tabular.garnet.Config(state_size=10, action_size=4, max_eps_len=20)
     env = tabular.garnet.make(config)
 
-    jit_init = jax.jit(env.init)
+    jit_init = chex.chexify(jax.jit(env.init), async_check=False)
     jit_reset = jax.jit(env.reset)
     jit_step = jax.jit(env.step)
 

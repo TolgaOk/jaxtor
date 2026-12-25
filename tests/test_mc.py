@@ -226,7 +226,7 @@ def test_chex_vecmc_wrong_batch_action():
     vec_mc = mc.VecMc(mc=sampler)
 
     keys = jax.random.split(key, n_env)
-    env_state = jax.vmap(env.init)(keys)
+    env_state = chex.chexify(jax.vmap(env.init), async_check=False)(keys)
     state = vec_mc.init(keys, env_state)
 
     wrong_action = jnp.zeros(3)
