@@ -26,14 +26,14 @@ env = [
     "distrax>=0.1.9",
     "envpool>=1.2.5",
     "gymnasium[mujoco]>=1.2.3",
-    "gymnax>=0.0.9",
+    "gymnax>=0.0.9,<1",
     "jaxdp>=0.4.1,<0.5",
     "jaxtyping>=0.3.11",
     "mjnax>=0.2.0,<0.3",
 ]
 example = [
     "gymnasium[mujoco]>=1.2.3",
-    "gymnax>=0.0.9",
+    "gymnax>=0.0.9,<1",
     "jaxdp>=0.4.1,<0.5",
     "equinox>=0.13.8",
     "optax>=0.2.9",
