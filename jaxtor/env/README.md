@@ -1,16 +1,18 @@
-# Environment adapters
+# Environments
 
-Every adapter exposes the same `Env` protocol and can be passed to sampling components such as `Mc`.
+Every adapter exposes the same `Env` protocol, so any of them plugs into `Mc`.
 
-## Components
+| Module | Component |
+| --- | --- |
+| `gymnasium` | `GymEnv` for registered Gymnasium environments |
+| `envpool` | `GymEnv` for EnvPool environments |
+| `gymnax` | `GymnaxEnv` for Gymnax environments |
+| `tabular` | `TabularEnv`: `mid-garnet`, `graph`, `cliffworld`, `cliff-walking`, `four-rooms`, `frozen-lake` |
+| `wrapper` | `Scale` |
 
-| Module | Component and options | Backend |
-| --- | --- | --- |
-| `gymnasium` | `GymEnv`; registered environments through `make`, optional `async_envs=True` | Host CPU through `io_callback` |
-| `envpool` | `GymEnv`; any environment supported by the installed EnvPool version | Vectorized host CPU |
-| `gymnax` | `GymnaxEnv`; any environment supported by the installed Gymnax version | Pure JAX |
-| `tabular` | `TabularEnv`; `mid-garnet`, `graph`, `cliffworld`, `cliff-walking`, `four-rooms`, `frozen-lake` | Exact tabular JAX MDPs |
-| `wrapper` | `Scale`; maps actions from `[-1, 1]` to action bounds | Any wrapped environment |
+> [!TIP]
+> MuJoCo environments from [mjnax](https://github.com/TolgaOk/mjnax) implement `Env` themselves, so they need no adapter.
+> Keep mjnax's default `autoreset="off"` so that `Mc` owns resets and time limits.
 
 ## Quickstart
 
@@ -22,45 +24,7 @@ env = gymnax.make("CartPole-v1")
 mc = Mc(env=env, max_eps_len=500)
 ```
 
-## Details
-
-### Common interface
-
-`init` creates backend state, `reset` begins an episode, `step` returns the next observation, reward, termination, and truncation, and `obs` reads the current observation.
-Episode resets and time limits are owned by `Mc`.
-
-### Gymnasium and EnvPool
-
-`gymnasium.make` creates a configured `GymEnv`.
-Executing `init` creates its process-local runtime.
-Mapping `init` with `jax.vmap` creates one runtime whose capacity matches the complete key batch.
-Call `env.close(state)` when the runtime is no longer needed and outside JAX transformations.
-
-Gymnasium and EnvPool execute on the host.
-JIT allows them to compose with JAX code, but it does not provide device acceleration or gradients through their environment steps.
-EnvPool always creates a vector runtime, and its native autoreset behavior is adapted so `Mc` retains episode ownership.
-
-### Pure-JAX environments
-
-Gymnax environments support `jit`, `vmap`, and gradients directly.
-
-### MuJoCo
-
-[mjnax](https://github.com/TolgaOk/mjnax) environments implement the `Env` protocol themselves, so they need no adapter:
-
-```python
-import mjnax.env
-from jaxtor.sampler import Mc
-
-env = mjnax.env.make("gymnasium/HalfCheetah-v5")
-mc = Mc(env=env, max_eps_len=1000)
-```
-
-Keep mjnax's default `autoreset="off"` so that `Mc` owns episode resets and time limits.
-
-### Tabular environments
-
-`tabular.make(name)` creates one of the named environments in the component table.
-Custom configurations are available through `tabular.garnet.make(config)`, `tabular.graph.make(config)`, and `tabular.gridworld.make(config)`.
-
-Gridworld boards use `#` for walls, `P` for starts, `@` for terminal goals, `X` for penalties, `+` for rewards, `=` for absorbing cells, and spaces for passable cells.
+> [!NOTE]
+> - `Mc` owns resets and time limits for every environment.
+> - Host environments (Gymnasium, EnvPool) get one runtime sized by `jax.vmap(env.init)`; close it with `env.close(state)` outside `jit`.
+> - Tabular `init` builds the MDP with jaxdp, which checks values: run it eagerly or wrap its `jit` or `vmap` in `chex.chexify`.
