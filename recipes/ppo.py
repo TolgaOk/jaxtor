@@ -1,18 +1,66 @@
 """PPO for discrete-action Gymnax environments with explicit Jaxtor components.
 
-CartPole-v1 is the default. Other tasks with vector observations and discrete
-actions may need different hyperparameters. A shared normalized body feeds
-categorical policy and value heads. Rollouts supply fixed targets for all PPO
-epochs, then observation statistics are updated. Reward normalization retains
-its own running state. Evaluation uses a deterministic policy in fixed-start
-windows and reports completed episodes.
+Proximal policy optimization learns a softmax policy and a state-value
+function on a shared, observation-normalized body. Rollouts from parallel
+environments give advantages and value targets from normalized rewards, and
+several epochs of clipped policy-gradient updates reuse them on shuffled
+minibatches. Evaluation acts with the policy's mode.
+
+Components::
+
+    Composition
+    │
+    ├── agent: ActorCritic
+    │   ├── body: NormModel
+    │   │   ├── norm: ObsNorm
+    │   │   │   └── RunningStats
+    │   │   └── model: Module(Linear → tanh)
+    │   ├── policy: SoftmaxPolicy
+    │   │   └── logits: Module(Linear)
+    │   └── value: Value
+    │       └── Module(Linear)
+    ├── mc: VecMc
+    │   └── Mc
+    │       └── GymnaxEnv
+    ├── roll: Roll
+    │   └── Imc
+    │       ├── agent
+    │       └── mc
+    ├── rew_norm: RewardNorm
+    │   └── RunningStats
+    ├── episode_stats: EpisodeStats
+    ├── batches: Minibatches
+    └── evaluator: McEval
+        └── Imc
+            ├── deterministic agent
+            └── mc
+
+Flow::
+
+    Main loop ↻
+    ├→ collect a sequence from every environment
+    ├→ normalize rewards
+    ├→ advantages and value targets
+    ├→ epochs ↻
+    │   ├→ shuffle minibatches
+    │   └→ minibatches ↻
+    │       └→ clipped loss → gradients → update
+    ├→ update observation statistics
+    └→ periodically
+        ├→ report training metrics
+        └→ evaluate deterministic agent
+
+Paper::
+
+    Proximal Policy Optimization Algorithms (Schulman et al., 2017)
+    https://arxiv.org/abs/1707.06347
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass as static_dataclass
 from dataclasses import replace
-from typing import Any
+from typing import Any, Literal
 
 import chex
 import equinox as eqx
@@ -43,62 +91,47 @@ from jaxtor.util import Minibatches, ObsNorm, RewardNorm, RunningStats
 class Config:
     """Command-line PPO configuration."""
 
-    env_id: str = "CartPole-v1"
-    n_iters: int = 100
-    n_envs: int = 16
-    n_eval_envs: int = 8
-    seq_len: int = 128
-    n_epochs: int = 4
-    n_batches: int = 4
-    hidden_size: int = 64
-    lr: float = 2.5e-4
-    gamma: float = 0.99
-    gae_lambda: float = 0.95
-    clip_eps: float = 0.2
-    vf_coef: float = 0.5
-    ent_coef: float = 0.01
-    max_grad_norm: float = 0.5
-    max_eps_len: int = 500
-    eval_freq: int = 10
-    seed: int = 0
+    env_id: Literal["CartPole-v1", "Acrobot-v1"] = "CartPole-v1"  # Gymnax task.
+    n_iters: int = 100  # Training iterations.
+    n_envs: int = 16  # Parallel training environments.
+    n_eval_envs: int = 8  # Parallel evaluation environments.
+    seq_len: int = 128  # Steps per environment in each iteration.
+    n_epochs: int = 4  # Passes over each collected sequence.
+    n_batches: int = 4  # Minibatches per pass.
+    hidden_size: int = 64  # Width of the shared body.
+    lr: float = 2.5e-4  # Adam learning rate.
+    gamma: float = 0.99  # Discount factor.
+    gae_lambda: float = 0.95  # GAE lambda.
+    clip_eps: float = 0.2  # Probability-ratio clip range.
+    vf_coef: float = 0.5  # Value-loss weight.
+    ent_coef: float = 0.01  # Entropy-bonus weight.
+    max_grad_norm: float = 0.5  # Global gradient-norm clip.
+    max_eps_len: int = 500  # Episode time limit.
+    eval_freq: int = 10  # Iterations between evaluations.
+    seed: int = 0  # Random seed.
 
 
 @dataclass
 class Batch:
-    """Raw observations and fixed PPO training targets.
+    """Raw observations and fixed PPO training targets."""
 
-    Attributes:
-        obs: Observations with leading environment and time axes.
-        act: Actions sampled by the behavior policy.
-        log_mu: Behavior log probabilities of those actions.
-        adv: Standardized advantages.
-        ret: Unstandardized value targets.
-    """
-
-    obs: jax.Array
-    act: jax.Array
-    log_mu: jax.Array
-    adv: chex.Array
-    ret: chex.Array
+    obs: jax.Array  # Observations, environment and time leading.
+    act: jax.Array  # Behavior actions.
+    log_mu: jax.Array  # Behavior log-probabilities.
+    adv: chex.Array  # Standardized advantages.
+    ret: chex.Array  # Value targets.
 
 
 @dataclass
 class State:
-    """Sampler, optimizer, episode statistics, and shuffle key.
+    """PPO training state."""
 
-    Attributes:
-        sample: Complete interaction state, including the agent and environments.
-        opt: Optimizer state for marked agent parameters.
-        episodes: Episode statistics accumulated across collection windows.
-        rew_norm: Running reward-normalization state.
-        key: Key for the next epoch shuffle.
-    """
-
-    sample: Imc.State
-    opt: optax.OptState
-    episodes: EpisodeStats.State
-    rew_norm: RewardNorm.State[RunningStats.State]
-    key: jax.Array
+    sample: Imc.State  # Environments and the agent.
+    eval: Imc.State  # Evaluation environments and agent.
+    opt: optax.OptState  # Optimizer state.
+    episodes: EpisodeStats.State  # Training-episode statistics.
+    rew_norm: RewardNorm.State[RunningStats.State]  # Reward normalization.
+    key: jax.Array  # Minibatch shuffling.
 
 
 def train(cfg: Config) -> State:
@@ -110,11 +143,7 @@ def train(cfg: Config) -> State:
 
     env = gymnax.make(cfg.env_id)
     obs_shape = tuple(env.env.observation_space(env.params).shape)
-    if len(obs_shape) != 1:
-        raise ValueError("the PPO recipe requires vector observations")
-    nact = getattr(env.env.action_space(env.params), "n", None)
-    if nact is None:
-        raise ValueError("the PPO recipe requires a discrete action space")
+    nact = int(env.env.action_space(env.params).n)
 
     body_net, body_net_state = Module.split(
         eqx.nn.Sequential(
@@ -126,12 +155,12 @@ def train(cfg: Config) -> State:
     )
     v_net, v_net_state = Module.split(eqx.nn.Linear(cfg.hidden_size, 1, key=v_key))
     pi_net, pi_net_state = Module.split(
-        eqx.nn.Linear(cfg.hidden_size, int(nact), key=pi_key)
+        eqx.nn.Linear(cfg.hidden_size, nact, key=pi_key)
     )
     norm = ObsNorm(stats=RunningStats(clip=10.0))
     body = NormModel(norm=norm, model=body_net)
     v = Value(net=v_net)
-    pi = SoftmaxPolicy(logits=pi_net, nact=int(nact))
+    pi = SoftmaxPolicy(logits=pi_net, nact=nact)
     agent = ActorCritic(body=body, policy=pi, value=v)
     mc = VecMc(mc=Mc(env=env, max_eps_len=cfg.max_eps_len))
     imc = Imc(agent=agent, mc=mc)
@@ -203,6 +232,7 @@ def train(cfg: Config) -> State:
         learned = replace(learned, body=body.update(seq.obs, learned.body))
         state = State(
             sample=replace(sample, agent=learned),
+            eval=state.eval,
             opt=opt,
             episodes=episodes,
             rew_norm=rew_norm_state,
@@ -224,17 +254,17 @@ def train(cfg: Config) -> State:
             ),
             agent_state,
         ),
+        eval=eval_imc.init(
+            mc.init(
+                jrd.split(eval_mc_key, cfg.n_eval_envs),
+                jax.vmap(env.init)(jrd.split(eval_env_key, cfg.n_eval_envs)),
+            ),
+            agent_state,
+        ),
         opt=optim.init(partition(agent_state).params),
         episodes=episode_stats.init((cfg.n_envs,)),
         rew_norm=rew_norm.init((cfg.n_envs,)),
         key=update_key,
-    )
-    eval_state = eval_imc.init(
-        mc.init(
-            jrd.split(eval_mc_key, cfg.n_eval_envs),
-            jax.vmap(env.init)(jrd.split(eval_env_key, cfg.n_eval_envs)),
-        ),
-        agent_state,
     )
 
     for iteration in range(1, cfg.n_iters + 1):
@@ -242,9 +272,10 @@ def train(cfg: Config) -> State:
         if iteration % cfg.eval_freq == 0:
             train_metrics, episodes = episode_stats.drain(state.episodes)
             state = replace(state, episodes=episodes)
-            eval_metrics, _ = evaluate(replace(eval_state, agent=state.sample.agent))
+            eval_metrics, _ = evaluate(replace(state.eval, agent=state.sample.agent))
+            step = iteration * cfg.n_envs * cfg.seq_len
             print(
-                f"iter={iteration:3d}  loss={float(metrics['loss']):+.3f}"
+                f"step={step:7d}  loss={float(metrics['loss']):+.3f}"
                 f"  train={float(train_metrics.avg_eps_rew):.1f}"
                 f"  eval={float(eval_metrics.avg_eps_rew):.1f}"
             )
