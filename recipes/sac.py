@@ -141,10 +141,10 @@ def train(cfg: Config) -> State:
 
     host = gymnasium.make(cfg.env_id)
     if len(host.obs_shape) != 1 or len(host.act_shape) != 1:
-        raise ValueError("the SAC example requires vector observations and actions")
+        raise ValueError("the SAC recipe requires vector observations and actions")
     low, high = host.act_low, host.act_high
     if low is None or high is None:
-        raise ValueError("the SAC example requires a box action space")
+        raise ValueError("the SAC recipe requires a box action space")
     (obs_size,), (actsize,) = host.obs_shape, host.act_shape
     env = Scale(env=host, low=low, high=high)
 

@@ -1,4 +1,4 @@
-"""Exercise the IQL example's dataset preparation, its update, and its weighting."""
+"""Exercise the IQL recipe's dataset preparation, its update, and its weighting."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ optax = pytest.importorskip("optax")
 data_api = pytest.importorskip("mjnax.data")
 pytest.importorskip("tyro")
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "iql.py"
+RECIPE = Path(__file__).resolve().parents[1] / "recipes" / "iql.py"
 
 
 def assert_same(actual, expected, *, exact=False):
@@ -165,7 +165,7 @@ def capture(monkeypatch):
 
 
 def returns(output: str) -> list[float]:
-    """Read the evaluation returns printed by the example."""
+    """Read the evaluation returns printed by the recipe."""
     return [float(line.split("return=")[1].split()[0]) for line in output.splitlines()]
 
 
@@ -186,7 +186,7 @@ with patch('mjnax.data.load', side_effect=AssertionError('dataset load')), \
 assert 'train' in module
 assert 'cfg' not in module
 """,
-            str(EXAMPLE),
+            str(RECIPE),
         ],
         check=True,
         timeout=60,
@@ -195,7 +195,7 @@ assert 'cfg' not in module
 
 def test_dataset_follows_d4rl_and_iql_preparation():
     """Time limits drop, actions clip, and rewards scale over trajectory returns."""
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     ends = [(5, "term"), (4, "trun"), (6, "none"), (3, "trun"), (7, "term"), (4, "")]
     raw = episodes(np.random.default_rng(0), ends)
 
@@ -217,7 +217,7 @@ def recipe(monkeypatch):
     """Train briefly on random transitions, and capture the components."""
     raw = random_data(64, 0)
     monkeypatch.setattr(data_api, "load", lambda name: Recorded(raw))
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         dataset="d4rl/hopper-medium-v2",
         n_steps=40,
@@ -266,7 +266,7 @@ def test_gradient_steps_match_independent_iql(recipe):
         return combine(optax.apply_updates(parts.params, updates), parts.frozen), opt
 
     def reference(s):
-        """IQL's update, written out with the example's networks."""
+        """IQL's update, written out with the recipe's networks."""
         key, batch_key = jax.random.split(s.key)
         b = replay.sample(batch_key, stored)
         terminal.append(int(b.term.sum()))
@@ -332,7 +332,7 @@ def test_seed_replay_and_dataset_check(capsys, monkeypatch):
     """Runs replay exactly, print one line per evaluation, and need D4RL data."""
     raw = random_data(64, 1)
     monkeypatch.setattr(data_api, "load", lambda name: Recorded(raw))
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         dataset="d4rl/hopper-medium-v2",
         n_steps=40,
@@ -376,7 +376,7 @@ def test_advantage_weighting_beats_cloning_a_mixed_dataset(capsys, monkeypatch):
         trun=np.zeros(n, bool),
     )
     monkeypatch.setattr(data_api, "load", lambda name: Recorded(raw))
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         dataset="d4rl/hopper-medium-v2",
         n_steps=5_000,

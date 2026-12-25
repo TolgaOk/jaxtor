@@ -1,4 +1,4 @@
-"""Exercise the PQN example's update and its value on an unending probe."""
+"""Exercise the PQN recipe's update and its value on an unending probe."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ pytest.importorskip("rlax")
 gymnax = pytest.importorskip("jaxtor.env.gymnax")
 pytest.importorskip("tyro")
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "pqn.py"
+RECIPE = Path(__file__).resolve().parents[1] / "recipes" / "pqn.py"
 
 
 def assert_same(actual, expected, *, exact=False):
@@ -120,7 +120,7 @@ with patch('jaxtor.env.gymnax.make', side_effect=AssertionError('environment ini
 assert 'train' in module
 assert 'cfg' not in module
 """,
-            str(EXAMPLE),
+            str(RECIPE),
         ],
         check=True,
         timeout=60,
@@ -130,7 +130,7 @@ assert 'cfg' not in module
 @pytest.fixture
 def recipe(monkeypatch):
     """Capture the local compiled update without adding a public testing API."""
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         n_iters=0,
         n_envs=2,
@@ -239,7 +239,7 @@ def test_update_matches_independent_pqn(recipe, monkeypatch):
 
 def test_seed_replay_and_multiple_configs(capsys):
     """One imported module can run independent configurations reproducibly."""
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         n_iters=2,
         n_envs=2,
@@ -268,7 +268,7 @@ def test_seed_replay_and_multiple_configs(capsys):
 def test_unending_probe_reaches_the_bootstrapped_value(monkeypatch):
     """Cut-only episodes give Q = rew_scale / (1 - gamma), not the cut-off value."""
     monkeypatch.setattr(gymnax, "make", lambda env_id: Unending())
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         n_iters=150,
         n_envs=4,

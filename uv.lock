@@ -597,7 +597,7 @@ env = [
     { name = "jaxtyping" },
     { name = "mjnax" },
 ]
-example = [
+recipes = [
     { name = "equinox" },
     { name = "gymnasium", extra = ["mujoco"] },
     { name = "gymnax" },
@@ -619,21 +619,21 @@ requires-dist = [
     { name = "chex", specifier = ">=0.1.92" },
     { name = "distrax", marker = "extra == 'env'", specifier = ">=0.1.9" },
     { name = "envpool", marker = "extra == 'env'", specifier = ">=1.2.5" },
-    { name = "equinox", marker = "extra == 'example'", specifier = ">=0.13.8" },
+    { name = "equinox", marker = "extra == 'recipes'", specifier = ">=0.13.8" },
     { name = "gymnasium", extras = ["mujoco"], marker = "extra == 'env'", specifier = ">=1.2.3" },
-    { name = "gymnasium", extras = ["mujoco"], marker = "extra == 'example'", specifier = ">=1.2.3" },
+    { name = "gymnasium", extras = ["mujoco"], marker = "extra == 'recipes'", specifier = ">=1.2.3" },
     { name = "gymnax", marker = "extra == 'env'", specifier = ">=0.0.9,<1" },
-    { name = "gymnax", marker = "extra == 'example'", specifier = ">=0.0.9,<1" },
+    { name = "gymnax", marker = "extra == 'recipes'", specifier = ">=0.0.9,<1" },
     { name = "jax", specifier = ">=0.12.1" },
     { name = "jaxdp", marker = "extra == 'env'", specifier = ">=0.4.1,<0.5" },
-    { name = "jaxdp", marker = "extra == 'example'", specifier = ">=0.4.1,<0.5" },
+    { name = "jaxdp", marker = "extra == 'recipes'", specifier = ">=0.4.1,<0.5" },
     { name = "jaxtyping", marker = "extra == 'env'", specifier = ">=0.3.11" },
     { name = "mjnax", marker = "extra == 'env'", specifier = ">=0.3.0,<0.4" },
-    { name = "optax", marker = "extra == 'example'", specifier = ">=0.2.9" },
-    { name = "rlax", marker = "extra == 'example'", specifier = ">=0.1.9" },
-    { name = "tyro", marker = "extra == 'example'", specifier = ">=1.0.6" },
+    { name = "optax", marker = "extra == 'recipes'", specifier = ">=0.2.9" },
+    { name = "rlax", marker = "extra == 'recipes'", specifier = ">=0.1.9" },
+    { name = "tyro", marker = "extra == 'recipes'", specifier = ">=1.0.6" },
 ]
-provides-extras = ["env", "example"]
+provides-extras = ["env", "recipes"]
 
 [package.metadata.requires-dev]
 dev = [

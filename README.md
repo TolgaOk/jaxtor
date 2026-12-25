@@ -28,8 +28,8 @@ uv add jaxtor
 # Core library with all environment adapters
 uv add "jaxtor[env]"
 
-# Core library with the dependencies used by the examples
-uv add "jaxtor[example]"
+# Core library with the dependencies used by the recipes
+uv add "jaxtor[recipes]"
 ```
 
 ## Usage
@@ -65,18 +65,18 @@ This design removes the need for bulky or heavy-duty classes and keeps component
 When a sampler needs a new feature, such as retaining the `logp` produced by the agent for `act`, that feature is added as another component instead of extending an existing one.
 This allows `jaxtor` to scale horizontally.
 
-## Examples
+## Recipes
 
 Single-script implementations of common RL algorithms.
 
-- [`examples/q_learning.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/q_learning.py): tabular Q-learning on Garnet MDP (`jaxdp`)
-- [`examples/reinforce.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/reinforce.py): REINFORCE on CartPole-v1 (`gymnax`)
-- [`examples/naf.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/naf.py): [NAF](https://arxiv.org/abs/1603.00748) on continuous-control environments (`gymnasium` or `envpool`)
-- [`examples/ppo.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/ppo.py): [PPO](https://arxiv.org/abs/1707.06347) on CartPole-v1 (`gymnax`)
-- [`examples/pqn.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/pqn.py): [PQN](https://arxiv.org/abs/2407.04811) on CartPole-v1 (`gymnax`)
-- [`examples/sac.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/sac.py): [SAC](https://arxiv.org/abs/1812.05905) on HalfCheetah-v4 (`gymnasium`)
-- [`examples/td7.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/td7.py): [TD7](https://arxiv.org/abs/2306.02451) on HalfCheetah-v4 (`gymnasium`)
-- [`examples/iql.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/iql.py): [IQL](https://arxiv.org/abs/2110.06169) on D4RL halfcheetah-medium-v2 (`mjnax`)
+- [`recipes/q_learning.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/q_learning.py): tabular Q-learning on Garnet MDP (`jaxdp`)
+- [`recipes/reinforce.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/reinforce.py): REINFORCE on CartPole-v1 (`gymnax`)
+- [`recipes/naf.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/naf.py): [NAF](https://arxiv.org/abs/1603.00748) on continuous-control environments (`gymnasium` or `envpool`)
+- [`recipes/ppo.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/ppo.py): [PPO](https://arxiv.org/abs/1707.06347) on CartPole-v1 (`gymnax`)
+- [`recipes/pqn.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/pqn.py): [PQN](https://arxiv.org/abs/2407.04811) on CartPole-v1 (`gymnax`)
+- [`recipes/sac.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/sac.py): [SAC](https://arxiv.org/abs/1812.05905) on HalfCheetah-v4 (`gymnasium`)
+- [`recipes/td7.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/td7.py): [TD7](https://arxiv.org/abs/2306.02451) on HalfCheetah-v4 (`gymnasium`)
+- [`recipes/iql.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/iql.py): [IQL](https://arxiv.org/abs/2110.06169) on D4RL halfcheetah-medium-v2 (`mjnax`)
 
 ## Citation
 
