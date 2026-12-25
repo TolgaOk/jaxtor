@@ -184,6 +184,9 @@ class TabularEnv:
     def init(self, key: chex.PRNGKey) -> TabularEnv.State:
         """Initialize the environment state.
 
+        jaxdp checks the MDP's values, so run ``init`` eagerly or wrap its
+        ``jax.jit`` or ``jax.vmap`` in ``chex.chexify``.
+
         Args:
             key: Random key for MDP initialization.
 
