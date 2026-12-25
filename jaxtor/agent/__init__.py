@@ -12,6 +12,8 @@ from jaxtor.agent.model import Partition as Partition
 from jaxtor.agent.model import Transform as Transform
 from jaxtor.agent.model import combine as combine
 from jaxtor.agent.model import partition as partition
+from jaxtor.agent.policy import Dirac as Dirac
+from jaxtor.agent.policy import DiracPolicy as DiracPolicy
 from jaxtor.agent.policy import Evaluation as Evaluation
 from jaxtor.agent.policy import Greedy as Greedy
 from jaxtor.agent.policy import GreedyPolicy as GreedyPolicy

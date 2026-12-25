@@ -75,6 +75,7 @@ Single-script implementations of common RL algorithms.
 - [`examples/ppo.py`](examples/ppo.py): [PPO](https://arxiv.org/abs/1707.06347) on CartPole-v1 (`gymnax`)
 - [`examples/pqn.py`](examples/pqn.py): [PQN](https://arxiv.org/abs/2407.04811) on CartPole-v1 (`gymnax`)
 - [`examples/sac.py`](examples/sac.py): [SAC](https://arxiv.org/abs/1812.05905) on HalfCheetah-v4 (`gymnasium`)
+- [`examples/td7.py`](examples/td7.py): [TD7](https://arxiv.org/abs/2306.02451) on HalfCheetah-v4 (`gymnasium`)
 
 PPO keeps construction, its compiled update, and the run loop inside
 `train(Config(...))`. Importing the example does not create an environment.

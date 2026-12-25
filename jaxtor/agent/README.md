@@ -54,6 +54,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `QuadPolicy` | Features and value, location, and precision transforms. | `Quad` quadratic action values. |
 | `GreedyPolicy` | Features, a transform ending in finite-action values, and an exploration probability in its state. | A `Greedy` policy. |
 | `UniformPolicy` | Features, used only for their batch shape, and action bounds. | A `Uniform` distribution over the bounds. |
+| `DiracPolicy` | Features and an action transform. | A `Dirac` point mass. |
 
 ### Policy objects
 
@@ -65,6 +66,7 @@ Continuous-action critics commonly use this signature, but it does not require a
 | `Quad` | Values, greedy actions, and precisions; an action for `q`. | `Q(s, a)` through `q`, `V(s)` as `v`, or the greedy action through `mode`. |
 | `Greedy` | Finite-action values and an exploration probability; a key for `sample`. | An epsilon-greedy action, the greedy action through `mode`, or `Q(s, .)` as `q`. |
 | `Uniform` | Lower and upper bounds; a key for `sample`. | A vector action drawn uniformly between the bounds. |
+| `Dirac` | An action. | The action through `mode`. |
 | `Evaluation` | Log-probability and entropy arrays. | A methodless result containing `logp` and `entropy`. |
 
 ### State helpers

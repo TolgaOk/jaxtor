@@ -12,6 +12,8 @@ from chex import dataclass
 from jaxtor.agent import (
     Actor,
     ActorCritic,
+    Dirac,
+    DiracPolicy,
     Greedy,
     GreedyPolicy,
     Module,
@@ -581,6 +583,38 @@ def test_uniform_policy_rejects_invalid_configuration(kwargs, message):
     """The action event needs a dimension and every bound a positive width."""
     with pytest.raises(ValueError, match=message):
         UniformPolicy(**kwargs)
+
+
+def test_dirac_policy_threads_its_child_state_into_deterministic_actions():
+    """A deterministic Actor acts with the transform output and cannot sample."""
+    features = jnp.ones((4, 5, 2))
+    loc_net = Module(static=Dense(weight=None, bias=None))
+    policy = DiracPolicy(loc=loc_net, actsize=2)
+    policy_state = policy.init(
+        loc_net.init(Dense(weight=0.5 * jnp.eye(2), bias=jnp.array([1.0, -1.0])))
+    )
+    zero = Calls(count=jnp.array(0, dtype=jnp.int32))
+    actor = Actor(body=Body(), policy=policy, deterministic=True)
+    state = actor.init(jax.random.key(0), body=zero, policy=policy_state)
+
+    pi, _ = jax.jit(policy.apply)(features, policy_state)
+    act, acted = jax.jit(actor.act)(features, state)
+
+    assert isinstance(pi, Dirac)
+    chex.assert_shape([pi.loc, act], (4, 5, 2))
+    assert jnp.allclose(act, jnp.broadcast_to(jnp.array([1.5, -0.5]), (4, 5, 2)))
+    assert acted.body.count == 1
+    assert jnp.array_equal(
+        jax.random.key_data(acted.key), jax.random.key_data(state.key)
+    )
+    with pytest.raises(TypeError, match="requires a policy with sample"):
+        replace(actor, deterministic=False).act(features, state)
+
+
+def test_dirac_policy_rejects_nonpositive_actsize():
+    """The action event needs at least one dimension."""
+    with pytest.raises(ValueError, match="actsize must be positive"):
+        DiracPolicy(loc=ActionValues(), actsize=0)
 
 
 def test_actor_critic_act_evaluates_only_action_dependencies():
