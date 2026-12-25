@@ -1,18 +1,18 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="doc/jaxtor-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="doc/jaxtor-light.svg">
-  <img alt="jaxtor" src="doc/jaxtor-light.svg" width="640">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/TolgaOk/jaxtor/main/doc/jaxtor-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/TolgaOk/jaxtor/main/doc/jaxtor-light.svg">
+  <img alt="jaxtor" src="https://raw.githubusercontent.com/TolgaOk/jaxtor/main/doc/jaxtor-light.svg" width="640">
 </picture>
 
 <br>
 
 [![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-blue)](https://www.python.org)
 [![JAX 0.12+](https://img.shields.io/badge/JAX-0.12%2B-green)](https://github.com/jax-ml/jax)
-![version](https://img.shields.io/badge/version-0.3.0-orange)
+[![PyPI](https://img.shields.io/pypi/v/jaxtor)](https://pypi.org/project/jaxtor/)
 
 Composable components for building reinforcement learning algorithms and experiments in <img src="https://raw.githubusercontent.com/jax-ml/jax/main/images/jax_logo_250px.png" height="16" alt="JAX" style="vertical-align: middle">.
 
-![Gridworld, parallel environment rollouts, replay buffer, continuous control, and evaluation returns](doc/banner.svg)
+![Gridworld, parallel environment rollouts, replay buffer, continuous control, and evaluation returns](https://raw.githubusercontent.com/TolgaOk/jaxtor/main/doc/banner.svg)
 
 `jaxtor` handles reinforcement learning (RL) boilerplate so you can focus on the experiment itself.
 Pair it with a neural network library such as [`equinox`](https://github.com/patrick-kidger/equinox) and an RL library such as [`rlax`](https://github.com/deepmind/rlax) to build your own experiments.
@@ -23,13 +23,13 @@ Choose the installation option that matches your needs:
 
 ```bash
 # Core library
-uv add "jaxtor @ git+https://github.com/TolgaOk/jaxtor"
+uv add jaxtor
 
 # Core library with all environment adapters
-uv add "jaxtor[env] @ git+https://github.com/TolgaOk/jaxtor"
+uv add "jaxtor[env]"
 
 # Core library with the dependencies used by the examples
-uv add "jaxtor[example] @ git+https://github.com/TolgaOk/jaxtor"
+uv add "jaxtor[example]"
 ```
 
 ## Usage
@@ -59,7 +59,7 @@ sequence, state = jax.jit(roll.sample)(state)
 `jaxtor` uses **dependency injection** through local `Protocol`s.
 Most components are independent and do not import other `jaxtor` modules.
 Each declares the minimal interface it expects from its dependencies.
-For example, `Imc` only expects its agent to provide an `act` method (see [`imc.py`](jaxtor/sampler/imc.py)).
+For example, `Imc` only expects its agent to provide an `act` method (see [`imc.py`](https://github.com/TolgaOk/jaxtor/blob/main/jaxtor/sampler/imc.py)).
 This design removes the need for bulky or heavy-duty classes and keeps components independent, specialized, and lightweight.
 
 When a sampler needs a new feature, such as retaining the `logp` produced by the agent for `act`, that feature is added as another component instead of extending an existing one.
@@ -69,13 +69,13 @@ This allows `jaxtor` to scale horizontally.
 
 Single-script implementations of common RL algorithms.
 
-- [`examples/q_learning.py`](examples/q_learning.py): tabular Q-learning on Garnet MDP (`jaxdp`)
-- [`examples/reinforce.py`](examples/reinforce.py): REINFORCE on CartPole-v1 (`gymnax`)
-- [`examples/naf.py`](examples/naf.py): [NAF](https://arxiv.org/abs/1603.00748) on continuous-control environments (`gymnasium` or `envpool`)
-- [`examples/ppo.py`](examples/ppo.py): [PPO](https://arxiv.org/abs/1707.06347) on CartPole-v1 (`gymnax`)
-- [`examples/pqn.py`](examples/pqn.py): [PQN](https://arxiv.org/abs/2407.04811) on CartPole-v1 (`gymnax`)
-- [`examples/sac.py`](examples/sac.py): [SAC](https://arxiv.org/abs/1812.05905) on HalfCheetah-v4 (`gymnasium`)
-- [`examples/td7.py`](examples/td7.py): [TD7](https://arxiv.org/abs/2306.02451) on HalfCheetah-v4 (`gymnasium`)
+- [`examples/q_learning.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/q_learning.py): tabular Q-learning on Garnet MDP (`jaxdp`)
+- [`examples/reinforce.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/reinforce.py): REINFORCE on CartPole-v1 (`gymnax`)
+- [`examples/naf.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/naf.py): [NAF](https://arxiv.org/abs/1603.00748) on continuous-control environments (`gymnasium` or `envpool`)
+- [`examples/ppo.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/ppo.py): [PPO](https://arxiv.org/abs/1707.06347) on CartPole-v1 (`gymnax`)
+- [`examples/pqn.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/pqn.py): [PQN](https://arxiv.org/abs/2407.04811) on CartPole-v1 (`gymnax`)
+- [`examples/sac.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/sac.py): [SAC](https://arxiv.org/abs/1812.05905) on HalfCheetah-v4 (`gymnasium`)
+- [`examples/td7.py`](https://github.com/TolgaOk/jaxtor/blob/main/examples/td7.py): [TD7](https://arxiv.org/abs/2306.02451) on HalfCheetah-v4 (`gymnasium`)
 
 PPO keeps construction, its compiled update, and the run loop inside
 `train(Config(...))`. Importing the example does not create an environment.
