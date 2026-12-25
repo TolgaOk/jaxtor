@@ -538,8 +538,16 @@ wheels = [
 
 [[package]]
 name = "jaxdp"
-version = "0.3.0"
-source = { git = "https://github.com/TolgaOk/jaxdp?rev=v0.3.0#f8e52a7e330751847e0a7f4b87d815cdab33ddbf" }
+version = "0.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "chex" },
+    { name = "jax" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/a4/9b/2b6df60fa3e671ee529367864d16fffaeef0121b4a4a9dd1af69886ba868/jaxdp-0.4.1.tar.gz", hash = "sha256:619c115c66acf06b60b403b29e82b53237d2589d9b82e4a252777d272219672a", size = 47053, upload-time = "2026-12-25T14:38:21.742Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/87/fd/f05ba9efcdf9d24231e7c13c3f32bc1967e27ce37baa2e04fb1603b21d0b/jaxdp-0.4.1-py3-none-any.whl", hash = "sha256:7ea7aafa9302ad6715495142c97b59de4c50d3b079ef898f8dd2ba31de71a613", size = 37757, upload-time = "2026-12-25T14:38:20.636Z" },
+]
 
 [[package]]
 name = "jaxlib"
@@ -617,8 +625,8 @@ requires-dist = [
     { name = "gymnax", marker = "extra == 'env'", specifier = ">=0.0.9" },
     { name = "gymnax", marker = "extra == 'example'", specifier = ">=0.0.9" },
     { name = "jax", specifier = ">=0.12.1" },
-    { name = "jaxdp", marker = "extra == 'env'", git = "https://github.com/TolgaOk/jaxdp?rev=v0.3.0" },
-    { name = "jaxdp", marker = "extra == 'example'", git = "https://github.com/TolgaOk/jaxdp?rev=v0.3.0" },
+    { name = "jaxdp", marker = "extra == 'env'", specifier = ">=0.4.1,<0.5" },
+    { name = "jaxdp", marker = "extra == 'example'", specifier = ">=0.4.1,<0.5" },
     { name = "jaxtyping", marker = "extra == 'env'", specifier = ">=0.3.11" },
     { name = "mjnax", marker = "extra == 'env'", specifier = ">=0.2.0,<0.3" },
     { name = "optax", marker = "extra == 'example'", specifier = ">=0.2.9" },
