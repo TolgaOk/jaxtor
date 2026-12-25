@@ -14,69 +14,49 @@ Composable components for building reinforcement learning algorithms and experim
 
 ![Gridworld, parallel environment rollouts, replay buffer, continuous control, and evaluation returns](https://raw.githubusercontent.com/TolgaOk/jaxtor/main/doc/banner.svg)
 
-`jaxtor` handles reinforcement learning (RL) boilerplate so you can focus on the experiment itself.
-Pair it with a neural network library such as [`equinox`](https://github.com/patrick-kidger/equinox) and an RL library such as [`rlax`](https://github.com/deepmind/rlax) to build your own experiments.
+`jaxtor` handles the reinforcement learning (RL) boilerplate, including environment adapters, samplers, evaluators, replay buffers, common utilities, policy and value heads, and agents.
+Pair it with a network library such as [`equinox`](https://github.com/patrick-kidger/equinox) and an RL library such as [`rlax`](https://github.com/deepmind/rlax).
 
-## Installation
+## Quickstart
 
-Choose the installation option that matches your needs:
-
-```bash
-# Core library
-uv add jaxtor
-
-# Core library with all environment adapters
-uv add "jaxtor[env]"
-
-# Core library with the dependencies used by the recipes
-uv add "jaxtor[recipes]"
-```
-
-## Usage
-
-Components add one behavior at a time.
-For example, `Mc` manages Markov-chain transition sampling, `VecMc` vectorizes it across independent environments, `Imc` forms an induced Markov chain with an action-selecting agent, and `Roll` collects a fixed-length transition sequence.
-Together, their configuration forms a visible dependency tree.
+Each component adds one behavior to the one it wraps:
 
 ```python
-roll = Roll(                                # rollout sampler
-    imc=Imc(                                # induced MC
-        agent=agent,
-        mc=VecMc(                           # vectorized MC
-            mc=Mc(                          # Markov chain
-                max_eps_len=1_000,
-                env=env,
-            ),
-        ),
-    ),
-    seq_len=2_048,
-    seq_axis=1,                             # [batch, time, ...]
-)
+from jaxtor.env import gymnasium
+from jaxtor.sampler import Imc, Mc, Roll, VecMc
 
-sequence, state = jax.jit(roll.sample)(state)
+env = gymnasium.make("HalfCheetah-v4")         # a regular Gymnasium environment
+mc = VecMc(mc=Mc(env=env, max_eps_len=1_000))  # environments: P(s' | s, a)
+imc = Imc(agent=agent, mc=mc)                  # induced by π: P(s' | s)
+roll = Roll(imc=imc, seq_len=2_048)            # rollouts: (s, a, r)_i
+
+sequence, state = jax.jit(roll.sample)(state)  # jit-compiled (even Gymnasium)
+sequence.obs                                   # [T, B, D]: time, batch, observation
 ```
 
-`jaxtor` uses **dependency injection** through local `Protocol`s.
-Most components are independent and do not import other `jaxtor` modules.
-Each declares the minimal interface it expects from its dependencies.
-For example, `Imc` only expects its agent to provide an `act` method (see [`imc.py`](https://github.com/TolgaOk/jaxtor/blob/main/jaxtor/sampler/imc.py)).
-This design removes the need for bulky or heavy-duty classes and keeps components independent, specialized, and lightweight.
-
-When a sampler needs a new feature, such as retaining the `logp` produced by the agent for `act`, that feature is added as another component instead of extending an existing one.
-This allows `jaxtor` to scale horizontally.
+In `jaxtor`, each component declares only what it needs from its sub-components (dependencies), by defining a local `Protocol`; and they **do not** inherit!
+See the [component list](https://github.com/TolgaOk/jaxtor/blob/main/jaxtor/README.md).
 
 ## Recipes
 
-Single-script implementations of common RL algorithms.
+Single-script RL algorithms built from `jaxtor` components.
 
-- [`recipes/q_learning.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/q_learning.py): tabular Q-learning on Garnet MDP (`jaxdp`)
+- [`recipes/q_learning.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/q_learning.py): tabular Q-learning on a Garnet MDP (`jaxdp`)
 - [`recipes/reinforce.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/reinforce.py): REINFORCE on CartPole-v1 (`gymnax`)
-- [`recipes/naf.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/naf.py): [NAF](https://arxiv.org/abs/1603.00748) on continuous-control environments (`gymnasium` or `envpool`)
+- [`recipes/naf.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/naf.py): [NAF](https://arxiv.org/abs/1603.00748) on continuous control (`gymnasium` or `envpool`)
 - [`recipes/ppo.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/ppo.py): [PPO](https://arxiv.org/abs/1707.06347) on CartPole-v1 (`gymnax`)
 - [`recipes/pqn.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/pqn.py): [PQN](https://arxiv.org/abs/2407.04811) on CartPole-v1 (`gymnax`)
 - [`recipes/sac.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/sac.py): [SAC](https://arxiv.org/abs/1812.05905) on HalfCheetah-v4 (`gymnasium`)
 - [`recipes/td7.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/td7.py): [TD7](https://arxiv.org/abs/2306.02451) on HalfCheetah-v4 (`gymnasium`)
 - [`recipes/iql.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/iql.py): [IQL](https://arxiv.org/abs/2110.06169) on D4RL halfcheetah-medium-v2 (`mjnax`)
+
+## Installation
+
+```bash
+uv add jaxtor                # core
+uv add "jaxtor[env]"         # + environment adapters
+uv add "jaxtor[recipes]"     # + the recipes' dependencies
+```
 
 ## Citation
 
