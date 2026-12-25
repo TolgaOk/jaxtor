@@ -26,15 +26,15 @@ env = [
     "distrax>=0.1.9",
     "envpool>=1.2.5",
     "gymnasium[mujoco]>=1.2.3",
-    "gymnax>=0.0.9",
-    "jaxdp>=0.3.0,<0.4.0",
+    "gymnax>=0.0.9,<1",
+    "jaxdp>=0.4.1,<0.5",
     "jaxtyping>=0.3.11",
     "mjnax>=0.3.0,<0.4",
 ]
 example = [
     "gymnasium[mujoco]>=1.2.3",
-    "gymnax>=0.0.9",
-    "jaxdp>=0.3.0,<0.4.0",
+    "gymnax>=0.0.9,<1",
+    "jaxdp>=0.4.1,<0.5",
     "equinox>=0.13.8",
     "optax>=0.2.9",
     "rlax>=0.1.9",
@@ -65,6 +65,3 @@ markers = [
 
 [tool.ruff]
 line-length = 88
-
-[tool.uv.sources]
-jaxdp = { git = "https://github.com/TolgaOk/jaxdp", rev = "v0.3.0" }
