@@ -1,148 +1,56 @@
-# Agent components
+# Agents
 
-Agent components assemble models, value heads, and policy heads while keeping dynamic data in explicit `State` pytrees.
-
-Composition is structural.
-A parent accepts only the child capability it uses, then nests the child states under its own `State`:
-
-```text
-Module:              array       -> features
-Value:               features    -> V(s)
-SoftmaxPolicy:       features    -> softmax distribution
-ActorCritic:         observation -> {V(s), distribution}
-OuActor:             observation -> correlated bounded action
-```
-
-## Action-value names
-
-`q` names action values in every form: `Q(s, .)` over a final action axis from `QValue` and `Greedy.q`, or one `Q(s, a)` per pair from `QsaValue` and `Quad.q`.
-`Qsa` names the input signature: the component takes `(s, a)` directly.
-Continuous-action critics commonly use this signature, but it does not require a continuous action space.
+An agent joins a body network with a policy head and, optionally, a value head.
+Each component keeps its data in an explicit `State` and returns it with every call.
 
 ## Components
 
-### Models
+| Agent | Role |
+| --- | --- |
+| `Actor` | Body and policy head; `act` samples an action, or takes the mode with `deterministic=True`. |
+| `ActorCritic` | Body shared by a policy head and a value head; `vpi` returns both. |
+| `OuActor` | Adds bounded Ornstein–Uhlenbeck noise to an actor's actions. |
 
-| Component | Requires | Produces |
-| --- | --- | --- |
-| `Module` | A partitioned array callable and an array input. | The callable output and parameter state. |
-| `NormModel` | A normalizer, `model: In -> Pred`, and `In`. | `Pred` and nested normalization/model state. |
+| Value head | Output |
+| --- | --- |
+| `Value` | `V(s)` |
+| `QValue` | `Q(s, ·)` for `nact` actions |
+| `QsaValue` | `Q(s, a)` for a given action |
 
-### Agents
+| Policy head | Policy |
+| --- | --- |
+| `SoftmaxPolicy` | `Softmax` over `nact` actions |
+| `NormalPolicy` | Diagonal `Normal` |
+| `TanhPolicy` | `TanhNormal`: a `tanh`-squashed `Normal` |
+| `QuadPolicy` | `Quad`: quadratic `Q(s, a)` with a closed-form greedy action |
+| `GreedyPolicy` | `Greedy`: epsilon-greedy over `Q(s, ·)` |
+| `UniformPolicy` | `Uniform` between action bounds |
+| `DiracPolicy` | `Dirac`: one deterministic action |
 
-| Component | Requires | Produces |
-| --- | --- | --- |
-| `Actor` | An observation body and policy head. | A policy through `pi`, or a selected action. |
-| `ActorCritic` | An observation body, policy head, and value head. | `Out(v, pi)` through `vpi`, a value through `v`, or a selected action. |
-| `OuActor` | An action-selecting actor, key, and initial action-shaped noise. | A bounded action with temporally correlated exploration and nested state. |
+Policies `sample`, give a `mode`, or both; `Softmax` and `Normal` also `evaluate` an action into `Evaluation(logp, entropy)`.
 
-### Value heads
-
-| Component | Requires | Produces |
-| --- | --- | --- |
-| `Value` | Features and a transform ending in one value. | `V(s)` with the feature axis removed. |
-| `QValue` | Features and a transform ending in `nact` values. | `Q(s, .)` over the final action axis. |
-| `QsaValue` | Features, actions with matching leading axes, and a scalar-value transform. | One `Q(s, a)` per input pair. |
-
-### Policy heads
-
-| Component | Requires | Produces |
-| --- | --- | --- |
-| `SoftmaxPolicy` | Features and a logits transform. | A `Softmax` distribution. |
-| `NormalPolicy` | Features and location and log-scale transforms. | A diagonal `Normal` distribution. |
-| `TanhPolicy` | Features and location and log-scale transforms. | A `TanhNormal` distribution. |
-| `QuadPolicy` | Features and value, location, and precision transforms. | `Quad` quadratic action values. |
-| `GreedyPolicy` | Features, a transform ending in finite-action values, and an exploration probability in its state. | A `Greedy` policy. |
-| `UniformPolicy` | Features, used only for their batch shape, and action bounds. | A `Uniform` distribution over the bounds. |
-| `DiracPolicy` | Features and an action transform. | A `Dirac` point mass. |
-
-### Policy objects
-
-| Component | Requires | Produces |
-| --- | --- | --- |
-| `Softmax` | Logits; a key for `sample` or action for `evaluate`. | A finite action, mode, or `Evaluation`. |
-| `Normal` | Location and log scale; a key or continuous action. | A vector action, mode, or `Evaluation`. |
-| `TanhNormal` | Pre-squash location and log scale; a key or an action in `(-1, 1)`. | A bounded vector action, mode, log-density, or both through `sample_logp`. |
-| `Quad` | Values, greedy actions, and precisions; an action for `q`. | `Q(s, a)` through `q`, `V(s)` as `v`, or the greedy action through `mode`. |
-| `Greedy` | Finite-action values and an exploration probability; a key for `sample`. | An epsilon-greedy action, the greedy action through `mode`, or `Q(s, .)` as `q`. |
-| `Uniform` | Lower and upper bounds; a key for `sample`. | A vector action drawn uniformly between the bounds. |
-| `Dirac` | An action. | The action through `mode`. |
-| `Evaluation` | Log-probability and entropy arrays. | A methodless result containing `logp` and `entropy`. |
-
-### State helpers
-
-| Component | Requires | Produces |
-| --- | --- | --- |
-| `Param` | A trainable array pytree. | A trainable-leaf marker. |
-| `Partition` | Parameter and frozen state-shaped trees. | A methodless pair named `params` and `frozen`. |
-| `partition` | A component state containing `Param` leaves. | Complementary `params` and `frozen` state-shaped trees. |
-| `combine` | Complementary parameter and frozen trees. | The reconstructed component state. |
-
-### Capability interfaces
-
-| Interface | Requires | Produces |
-| --- | --- | --- |
-| `Function` | `In`. | `Out`. |
-| `Transform` | `In` and `State`. | `Out` and updated `State`. |
-| `Normalizer` | A value and normalization state. | A normalized value and state; `update` produces updated state. |
+| Model and state | Role |
+| --- | --- |
+| `Module` | Wraps a network; `Module.split(net)` returns the component and its state. |
+| `NormModel` | Normalizes inputs before a model. |
+| `Param`, `partition`, `combine` | Mark trainable leaves, split them off for an optimizer, and rebuild the state. |
 
 ## Quickstart
 
-Use `Actor` when acting requires only a policy:
-
 ```python
-from jaxtor.agent import Actor, SoftmaxPolicy
+from jaxtor.agent import ActorCritic, Module, SoftmaxPolicy, Value, combine, partition
 
-pi = SoftmaxPolicy(logits=policy_net, nact=nact)
-agent = Actor(body=body, policy=pi)
-state = agent.init(key, body=body_state, policy=pi.init(policy_net_state))
+body, body_state = Module.split(body_net)          # e.g. an equinox MLP
+logits, logits_state = Module.split(logits_net)
+v, v_state = Module.split(value_net)
 
-policy, state = agent.pi(obs, state)
-action, state = agent.act(obs, state)
+policy, value = SoftmaxPolicy(logits, nact), Value(v)
+agent = ActorCritic(body=body, policy=policy, value=value)
+state = agent.init(key, body_state, policy.init(logits_state), value.init(v_state))
+
+action, state = agent.act(obs, state)              # sample an action
+out, state = agent.vpi(obs, state)                 # out.v and out.pi from one body pass
+
+p = partition(state)                               # trainable p.params, the rest p.frozen
+state = combine(new_params, p.frozen)              # after an optimizer step
 ```
-
-Add a value head when the algorithm also predicts `V(s)`:
-
-```python
-from jaxtor.agent import ActorCritic, SoftmaxPolicy, Value
-
-agent = ActorCritic(
-    body=body,
-    policy=SoftmaxPolicy(logits=policy_net, nact=nact),
-    value=Value(net=value_net),
-)
-
-out, state = agent.vpi(obs, state)
-value, state = agent.v(obs, state)
-action, state = agent.act(obs, state)
-```
-
-Use a deterministic `Actor` with `QuadPolicy` for a diagonal normalized advantage function:
-
-```python
-action, state = agent.act(obs, state)
-quad, state = agent.pi(obs, state)
-q, value = quad.q(action), quad.v
-```
-
-Wrap a deterministic actor when physical control benefits from persistent exploration:
-
-```python
-from jaxtor.agent import OuActor
-
-behavior = OuActor(actor=deterministic_actor, sigma=0.1)
-state = behavior.init(key, jnp.zeros((n_envs, actsize)), actor_state)
-action, state = behavior.act(obs, state)
-```
-
-## Details
-
-### Semantic endpoints
-
-Agents expose the computations their algorithms request: `pi`, `v`, or a shared endpoint such as `vpi`.
-`act` evaluates only the dependencies required to select an action: a policy sample, or its mode when the agent is deterministic.
-
-### Trainable state
-
-`Param` marks trainable leaves without changing their JAX behavior.
-`partition` returns complementary trainable and frozen trees, and `combine` reconstructs the complete state after an optimizer update.

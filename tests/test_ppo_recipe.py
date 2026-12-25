@@ -1,4 +1,4 @@
-"""Exercise the example's actual update against an independent PPO calculation."""
+"""Exercise the recipe's actual update against an independent PPO calculation."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ rlax = pytest.importorskip("rlax")
 pytest.importorskip("gymnax")
 pytest.importorskip("tyro")
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "ppo.py"
+RECIPE = Path(__file__).resolve().parents[1] / "recipes" / "ppo.py"
 
 
 def assert_same(actual, expected, *, exact=False):
@@ -55,7 +55,7 @@ with patch('jaxtor.env.gymnax.make', side_effect=AssertionError('environment ini
 assert 'train' in module
 assert 'cfg' not in module
 """,
-            str(EXAMPLE),
+            str(RECIPE),
         ],
         check=True,
         timeout=60,
@@ -65,7 +65,7 @@ assert 'cfg' not in module
 @pytest.fixture
 def recipe(monkeypatch):
     """Capture the local compiled update without adding a public testing API."""
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         n_iters=0,
         n_envs=2,
@@ -194,7 +194,7 @@ def test_update_matches_independent_ppo(recipe, monkeypatch):
 
 def test_seed_replay_and_multiple_configs(capsys):
     """One imported module can run independent configurations reproducibly."""
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         n_iters=2,
         n_envs=2,

@@ -31,7 +31,7 @@ env = [
     "jaxtyping>=0.3.11",
     "mjnax>=0.3.0,<0.4",
 ]
-example = [
+recipes = [
     "gymnasium[mujoco]>=1.2.3",
     "gymnax>=0.0.9,<1",
     "jaxdp>=0.4.1,<0.5",

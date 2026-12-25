@@ -1,4 +1,4 @@
-"""Exercise the SAC example's update and its learning on Pendulum."""
+"""Exercise the SAC recipe's update and its learning on Pendulum."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ gymnasium = pytest.importorskip("jaxtor.env.gymnasium")
 gymnax = pytest.importorskip("jaxtor.env.gymnax")
 pytest.importorskip("tyro")
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "sac.py"
+RECIPE = Path(__file__).resolve().parents[1] / "recipes" / "sac.py"
 
 
 def assert_same(actual, expected, *, exact=False):
@@ -39,7 +39,7 @@ def assert_same(actual, expected, *, exact=False):
 
 
 class Pendulum:
-    """Gymnax Pendulum behind the GymEnv attributes the example reads."""
+    """Gymnax Pendulum behind the GymEnv attributes the recipe reads."""
 
     def __init__(self, env_id: str):
         self.env = gymnax.make(env_id)
@@ -115,7 +115,7 @@ with patch('jaxtor.env.gymnasium.make', side_effect=AssertionError('env init')),
 assert 'train' in module
 assert 'cfg' not in module
 """,
-            str(EXAMPLE),
+            str(RECIPE),
         ],
         check=True,
         timeout=60,
@@ -126,7 +126,7 @@ assert 'cfg' not in module
 def recipe(monkeypatch):
     """Fill the replay without learning, and capture the compiled update."""
     monkeypatch.setattr(gymnasium, "make", Pendulum)
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         env_id="Pendulum-v1",
         n_steps=8,
@@ -286,7 +286,7 @@ def test_update_matches_independent_sac(recipe, monkeypatch):
 def test_seed_replay_and_multiple_configs(capsys, monkeypatch):
     """One imported module can run independent configurations reproducibly."""
     monkeypatch.setattr(gymnasium, "make", Pendulum)
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         env_id="Pendulum-v1",
         n_steps=16,
@@ -317,7 +317,7 @@ def test_seed_replay_and_multiple_configs(capsys, monkeypatch):
 def test_pendulum_swings_up_within_10k_steps(capsys, monkeypatch):
     """Deterministic evaluation passes -200 within 10k environment steps."""
     monkeypatch.setattr(gymnasium, "make", Pendulum)
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         env_id="Pendulum-v1",
         n_steps=10_000,

@@ -1,4 +1,4 @@
-"""Exercise the TD7 example's update, its assessments, and learning on Pendulum."""
+"""Exercise the TD7 recipe's update, its assessments, and learning on Pendulum."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ gymnasium = pytest.importorskip("jaxtor.env.gymnasium")
 gymnax = pytest.importorskip("jaxtor.env.gymnax")
 pytest.importorskip("tyro")
 
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "td7.py"
+RECIPE = Path(__file__).resolve().parents[1] / "recipes" / "td7.py"
 
 
 def assert_same(actual, expected, *, exact=False):
@@ -48,7 +48,7 @@ def i32(x) -> jax.Array:
 
 
 class Pendulum:
-    """Gymnax Pendulum behind the GymEnv attributes the example reads."""
+    """Gymnax Pendulum behind the GymEnv attributes the recipe reads."""
 
     def __init__(self, env_id: str):
         self.env = gymnax.make(env_id)
@@ -122,7 +122,7 @@ with patch('jaxtor.env.gymnasium.make', side_effect=AssertionError('env init')),
 assert 'train' in module
 assert 'cfg' not in module
 """,
-            str(EXAMPLE),
+            str(RECIPE),
         ],
         check=True,
         timeout=60,
@@ -133,7 +133,7 @@ assert 'cfg' not in module
 def recipe(monkeypatch):
     """Train briefly with frequent target copies, and capture the components."""
     monkeypatch.setattr(gymnasium, "make", Pendulum)
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         env_id="Pendulum-v1",
         n_steps=60,
@@ -197,7 +197,7 @@ def test_gradient_steps_match_independent_td7(recipe):
         return combine(optax.apply_updates(parts.params, updates), parts.frozen), opt
 
     def reference(s):
-        """TD7's train(), written out with the example's networks."""
+        """TD7's train(), written out with the recipe's networks."""
         updates = s.updates + 1
         key, batch_key, noise_key = jax.random.split(s.key, 3)
         out = lap.sample(batch_key, s.replay)
@@ -352,7 +352,7 @@ def test_assessments_follow_td7(recipe):
 def test_seed_replay_and_both_update_schedules(capsys, monkeypatch):
     """Runs replay exactly; checkpoints update in episode bursts, else every step."""
     monkeypatch.setattr(gymnasium, "make", Pendulum)
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         env_id="Pendulum-v1",
         n_steps=100,
@@ -388,7 +388,7 @@ def test_seed_replay_and_both_update_schedules(capsys, monkeypatch):
 def test_pendulum_swings_up_within_6k_steps(capsys, monkeypatch):
     """Deterministic evaluation passes -200 within 6k environment steps."""
     monkeypatch.setattr(gymnasium, "make", Pendulum)
-    module = runpy.run_path(str(EXAMPLE))
+    module = runpy.run_path(str(RECIPE))
     cfg = module["Config"](
         env_id="Pendulum-v1",
         n_steps=6_000,

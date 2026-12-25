@@ -1,46 +1,22 @@
 # Evaluation
 
-Evaluation components produce metrics while threading the evaluated state explicitly.
-
-## Components
+Evaluators report metrics and return their state, like every other component.
 
 | Component | Role |
 | --- | --- |
-| `McEval` | Samples an induced Markov chain for a fixed number of steps and summarizes completed episodes. |
-| `TabularEval` | Measures convergence of a tabular Q-table. |
-| `optimal_q` | Computes reference optimal Q-values by policy iteration. |
-
-`TabularEval` and `optimal_q` require the `env` optional dependency.
+| `McEval` | Runs an agent for a fixed number of steps and summarizes the finished episodes. |
+| `TabularEval` | Tracks how a tabular Q-table converges. |
+| `optimal_q` | Computes optimal Q-values by policy iteration, as a reference. |
 
 ## Quickstart
 
 ```python
-import jax
-
 from jaxtor.eval import McEval
 
 evaluator = McEval(imc=imc, n_step=1_000)
 metrics, state = jax.jit(evaluator.evaluate)(state)
 ```
 
-## Details
-
-### Sampled episodes
-
-`McEval` advances its sampler state and reports statistics for episodes that finish during the evaluation window.
-Metrics include mean, standard deviation, minimum, and maximum return, mean episode length, completed episode count, and truncation rate.
-Each evaluation must start from a fresh episode boundary because an incomplete trailing episode is not carried into the next call.
-
-### Tabular convergence
-
-`TabularEval` compares the current Q-table with its previous value, the Bellman optimality target, and known optimal Q-values.
-
-```python
-q_star = optimal_q(mdp, gamma=0.99)
-evaluator = TabularEval(mdp=mdp, gamma=0.99, opt_q=q_star)
-state = evaluator.init(q)
-
-metrics, state = evaluator.evaluate(updated_q, state)
-```
-
-The metrics cover Q-value change, Bellman error, error against `q_star`, and the quality and stability of the greedy policy.
+> [!NOTE]
+> - Start each `McEval` call at an episode boundary; unfinished episodes are not carried over.
+> - `TabularEval` and `optimal_q` need `jaxtor[env]`.

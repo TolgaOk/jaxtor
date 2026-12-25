@@ -111,10 +111,10 @@ def train(cfg: Config) -> State:
     env = gymnax.make(cfg.env_id)
     obs_shape = tuple(env.env.observation_space(env.params).shape)
     if len(obs_shape) != 1:
-        raise ValueError("the PPO example requires vector observations")
+        raise ValueError("the PPO recipe requires vector observations")
     nact = getattr(env.env.action_space(env.params), "n", None)
     if nact is None:
-        raise ValueError("the PPO example requires a discrete action space")
+        raise ValueError("the PPO recipe requires a discrete action space")
 
     body_net, body_net_state = Module.split(
         eqx.nn.Sequential(

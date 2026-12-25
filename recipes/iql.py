@@ -172,7 +172,7 @@ class State:
 def train(cfg: Config) -> State:
     """Construct an IQL recipe, train it, and return its final state."""
     if not cfg.dataset.startswith("d4rl/"):
-        raise ValueError("the IQL example reads D4RL datasets")
+        raise ValueError("the IQL recipe reads D4RL datasets")
     model_key, act_key, update_key, eval_key = jrd.split(jrd.key(cfg.seed), 4)
     body_key, loc_key, value_key, critic_key = jrd.split(model_key, 4)
 
