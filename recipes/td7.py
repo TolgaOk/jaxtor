@@ -1,24 +1,22 @@
 """TD7 for continuous-action Gymnasium environments with explicit Jaxtor components.
 
-TD7 (Fujimoto et al., 2023) extends TD3 with learned state and state-action
-embeddings (SALE), loss-adjusted prioritized replay (LAP), clipped value
-targets, and policy checkpoints. An encoder pair learns to predict the next
-state's embedding, and a fixed copy of it feeds the embeddings to the actor and
-the twin critics. The critics regress, under LAP's Huber loss, to double-Q
-targets with target-policy smoothing, clipped to the range of targets seen so
-far; their errors set the sampling priorities. The actor maximizes the mean of
-both critics every second update. Every 250 updates the targets are copied, and
-the trained encoders become the fixed ones.
+TD7 extends TD3 with learned state and state-action embeddings (SALE),
+loss-adjusted prioritized replay (LAP), clipped value targets, and policy
+checkpoints. An encoder pair learns to predict the next state's embedding, and
+a fixed copy of it feeds the embeddings to the actor and the twin critics. The
+critics regress, under LAP's Huber loss, to double-Q targets with target-policy
+smoothing, clipped to the range of targets seen so far; their errors set the
+sampling priorities. The actor maximizes the mean of both critics every
+``policy_freq`` updates. Every ``target_freq`` updates the targets are copied,
+and the trained encoders become the fixed ones.
 
 With checkpoints, the acting actor stays fixed while assessment episodes run.
 Each assessment ends with one update per collected step. An actor whose worst
 assessment return is no lower than the checkpoint's becomes the checkpoint,
-which is the policy evaluated. HalfCheetah-v4 is the default, with the
-hyperparameters of the paper and its official implementation: uniformly random
-actions until the first episode end after 25k steps, then actor actions with
-Gaussian noise, and evaluation every 5k steps. Terminated transitions do not
-bootstrap; truncated transitions bootstrap from their true successor
-observation.
+which is the policy evaluated. Actions are uniformly random until the first
+episode end after ``learning_starts`` steps, then the actor's with Gaussian
+noise. Terminated transitions do not bootstrap; truncated transitions bootstrap
+from their true successor observation.
 
 Components::
 
@@ -46,18 +44,40 @@ Components::
         └── Imc
             ├── agent, with the checkpoint state
             └── mc
+
+Flow::
+
+    Main loop ↻
+    ├→ take one step: uniformly random before training starts, then the noisy actor
+    ├→ add it to the prioritized replay
+    ├→ updates ↻ one per step, or one per assessed step at each assessment end
+    │   ├→ encoder loss → gradients → update
+    │   ├→ critic loss → gradients → update → priorities
+    │   ├→ every policy_freq updates: actor loss → gradients → update
+    │   └→ every target_freq updates: copy the targets, fix the trained encoders
+    ├→ at each assessment end: keep the actor if it is no worse than the checkpoint
+    └→ periodically
+        ├→ report training metrics
+        └→ evaluate the checkpoint actor
+
+Paper::
+
+    For SALE: State-Action Representation Learning for Deep Reinforcement
+    Learning (Fujimoto et al., 2023)
+    https://arxiv.org/abs/2306.02451
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass as static_dataclass
 from dataclasses import replace
-from typing import Any
+from typing import Any, Literal, cast
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jrd
+import numpy as np
 import optax
 import tyro
 from chex import dataclass
@@ -78,37 +98,40 @@ from jaxtor.sampler import EpisodeStats, Imc, Mc, VecMc
 from jaxtor.util import Prioritized, Replay
 
 
+Task = Literal["HalfCheetah-v4", "Hopper-v4", "Walker2d-v4", "Ant-v4", "Humanoid-v4"]
+
+
 @static_dataclass(frozen=True)
 class Config:
     """Command-line TD7 configuration."""
 
-    env_id: str = "HalfCheetah-v4"
-    n_steps: int = 1_000_000
-    learning_starts: int = 25_000
-    n_eval_envs: int = 10
-    capacity: int = 1_000_000
-    batch_size: int = 256
-    hidden_size: int = 256
-    embed_size: int = 256
-    actor_lr: float = 3e-4
-    critic_lr: float = 3e-4
-    encoder_lr: float = 3e-4
-    gamma: float = 0.99
-    target_freq: int = 250
-    policy_freq: int = 2
-    explore_noise: float = 0.1
-    target_noise: float = 0.2
-    noise_clip: float = 0.5
-    alpha: float = 0.4
-    min_priority: float = 1.0
-    checkpoints: bool = True
-    early_eps: int = 1
-    late_eps: int = 20
-    early_updates: int = 750_000
-    reset_weight: float = 0.9
-    max_eps_len: int = 1000
-    eval_freq: int = 5_000
-    seed: int = 0
+    env_id: Task = "HalfCheetah-v4"  # MuJoCo task.
+    n_steps: int = 1_000_000  # Environment steps.
+    learning_starts: int = 25_000  # Steps before training may start.
+    n_eval_envs: int = 10  # Parallel evaluation environments.
+    capacity: int = 1_000_000  # Replay capacity.
+    batch_size: int = 256  # Replay batch size.
+    hidden_size: int = 256  # Hidden layer width.
+    embed_size: int = 256  # Embedding width.
+    actor_lr: float = 3e-4  # Actor learning rate.
+    critic_lr: float = 3e-4  # Critic learning rate.
+    encoder_lr: float = 3e-4  # Encoder learning rate.
+    gamma: float = 0.99  # Discount factor.
+    target_freq: int = 250  # Updates between target copies.
+    policy_freq: int = 2  # Updates per actor update.
+    explore_noise: float = 0.1  # Exploration noise scale.
+    target_noise: float = 0.2  # Target-policy smoothing noise scale.
+    noise_clip: float = 0.5  # Target-policy noise clip.
+    alpha: float = 0.4  # Priority exponent.
+    min_priority: float = 1.0  # Huber threshold and priority floor.
+    checkpoints: bool = True  # Assess actors and evaluate checkpoints.
+    early_eps: int = 1  # Episodes per assessment before early_updates.
+    late_eps: int = 20  # Episodes per assessment after early_updates.
+    early_updates: int = 750_000  # Updates before assessments lengthen.
+    reset_weight: float = 0.9  # Checkpoint score scale when assessments lengthen.
+    max_eps_len: int = 1000  # Episode time limit.
+    eval_freq: int = 5_000  # Environment steps between evaluations.
+    seed: int = 0  # Random seed.
 
 
 def avg_l1_norm(x: jax.Array) -> jax.Array:
@@ -174,7 +197,7 @@ class Checkpoint:
 
 @dataclass
 class State:
-    """Training state threaded through collection and updates."""
+    """TD7 training state."""
 
     mc: Mc.State  # Training environment.
     explorer: OuActor.State  # Noisy acting actor; its actor state is trained.
@@ -195,6 +218,7 @@ class State:
     steps: jax.Array  # Environment steps taken.
     updates: jax.Array  # Updates taken.
     episodes: EpisodeStats.State  # Training-episode statistics.
+    eval_key: jax.Array  # Evaluation environments.
     key: jax.Array  # Replay batches and target-policy noise.
 
 
@@ -206,12 +230,8 @@ def train(cfg: Config) -> State:
     f_key, g_key, l0_key, body_key, loc_key, critic_key = jrd.split(model_key, 6)
 
     host = gymnasium.make(cfg.env_id)
-    if len(host.obs_shape) != 1 or len(host.act_shape) != 1:
-        raise ValueError("the TD7 recipe requires vector observations and actions")
-    low, high = host.act_low, host.act_high
-    if low is None or high is None:
-        raise ValueError("the TD7 recipe requires a box action space")
     (obs_size,), (actsize,) = host.obs_shape, host.act_shape
+    low, high = cast(np.ndarray, host.act_low), cast(np.ndarray, host.act_high)
     env = Scale(env=host, low=low, high=high)
     hidden, width = cfg.hidden_size, cfg.embed_size
 
@@ -552,18 +572,19 @@ def train(cfg: Config) -> State:
         steps=jnp.zeros((), jnp.int32),
         updates=jnp.zeros((), jnp.int32),
         episodes=episode_stats.init((1,)),
+        eval_key=eval_key,
         key=update_key,
     )
 
     for step in range(cfg.eval_freq, cfg.n_steps + 1, cfg.eval_freq):
         state = update(state)
         train_metrics, episodes = episode_stats.drain(state.episodes)
-        state = replace(state, episodes=episodes)
-        eval_key, env_key, mc_key = jrd.split(eval_key, 3)
+        eval_key, env_rng, mc_rng = jrd.split(state.eval_key, 3)
+        state = replace(state, episodes=episodes, eval_key=eval_key)
         eval_state = eval_imc.init(
             mc.init(
-                jrd.split(mc_key, cfg.n_eval_envs),
-                jax.vmap(env.init)(jrd.split(env_key, cfg.n_eval_envs)),
+                jrd.split(mc_rng, cfg.n_eval_envs),
+                jax.vmap(env.init)(jrd.split(env_rng, cfg.n_eval_envs)),
             ),
             state.ckpt.actor if cfg.checkpoints else state.explorer.actor,
         )

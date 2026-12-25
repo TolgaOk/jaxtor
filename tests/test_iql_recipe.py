@@ -328,8 +328,8 @@ def test_gradient_steps_match_independent_iql(recipe):
     )
 
 
-def test_seed_replay_and_dataset_check(capsys, monkeypatch):
-    """Runs replay exactly, print one line per evaluation, and need D4RL data."""
+def test_seed_replay(capsys, monkeypatch):
+    """Runs replay exactly and print one line per evaluation."""
     raw = random_data(64, 1)
     monkeypatch.setattr(data_api, "load", lambda name: Recorded(raw))
     module = runpy.run_path(str(RECIPE))
@@ -354,8 +354,6 @@ def test_seed_replay_and_dataset_check(capsys, monkeypatch):
     assert not np.array_equal(
         jax.random.key_data(first.key), jax.random.key_data(other.key)
     )
-    with pytest.raises(ValueError, match="D4RL"):
-        module["train"](replace(cfg, dataset="minari/hopper-medium-v0"))
 
 
 @pytest.mark.statistical

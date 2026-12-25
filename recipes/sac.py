@@ -1,19 +1,14 @@
 """SAC for continuous-action Gymnasium environments with explicit Jaxtor components.
 
-Soft actor-critic (Haarnoja et al., 2018) learns a tanh-squashed Gaussian
-policy and twin soft action-value critics from uniformly replayed transitions.
-Uniformly random actions fill the replay first. Each iteration then collects a
-short sequence, stores it, and takes gradient steps on replayed batches: the
-critics regress to soft Bellman targets from Polyak-averaged target critics,
-the actor maximizes the smaller critic minus the scaled log-density, and the
-temperature tracks a target entropy.
-
-HalfCheetah-v4 is the default, with the paper's hyperparameters. As in the SAC
-baseline of TD7 (Fujimoto et al., 2023), the first 25k steps act uniformly at
-random, and evaluation acts with the squashed mean every 5k steps. Other tasks
-with vector observations and box actions may need different hyperparameters.
-Terminated transitions do not bootstrap; truncated transitions bootstrap from
-their true successor observation.
+Soft actor-critic learns a tanh-squashed Gaussian policy and twin soft
+action-value critics from uniformly replayed transitions. Uniformly random
+actions fill the replay first. Each iteration then collects a short sequence,
+stores it, and takes gradient steps on replayed batches: the critics regress to
+soft Bellman targets from Polyak-averaged target critics, the actor maximizes
+the smaller critic minus the scaled log-density, and the temperature tracks a
+target entropy. Terminated transitions do not bootstrap; truncated transitions
+bootstrap from their true successor observation. Evaluation acts with the
+squashed mean.
 
 Components::
 
@@ -50,18 +45,42 @@ Components::
         └── Imc
             ├── deterministic agent
             └── mc
+
+Flow::
+
+    Warm-up
+    └→ fill the replay with uniformly random actions
+    Main loop ↻
+    ├→ collect a sequence from every environment
+    ├→ add it to the replay
+    ├→ gradient steps ↻
+    │   ├→ sample a batch
+    │   ├→ critic loss → gradients → update
+    │   ├→ actor loss → gradients → update
+    │   ├→ temperature loss → gradients → update
+    │   └→ Polyak-average the target critics
+    ├→ update observation statistics
+    └→ periodically
+        ├→ report training metrics
+        └→ evaluate deterministic agent
+
+Paper::
+
+    Soft Actor-Critic Algorithms and Applications (Haarnoja et al., 2018)
+    https://arxiv.org/abs/1812.05905
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass as static_dataclass
 from dataclasses import replace
-from typing import Any
+from typing import Any, Literal, cast
 
 import equinox as eqx
 import jax
 import jax.numpy as jnp
 import jax.random as jrd
+import numpy as np
 import optax
 import tyro
 from chex import dataclass
@@ -83,33 +102,36 @@ from jaxtor.sampler import EpisodeStats, Imc, Mc, Roll, VecMc
 from jaxtor.util import ObsNorm, Replay, RunningStats
 
 
+Task = Literal["HalfCheetah-v4", "Hopper-v4", "Walker2d-v4", "Ant-v4", "Humanoid-v4"]
+
+
 @static_dataclass(frozen=True)
 class Config:
     """Command-line SAC configuration."""
 
-    env_id: str = "HalfCheetah-v4"
-    n_steps: int = 1_000_000
-    learning_starts: int = 25_000
-    n_envs: int = 1
-    n_eval_envs: int = 10
-    seq_len: int = 1
-    n_updates: int = 1
-    capacity: int = 1_000_000
-    batch_size: int = 256
-    hidden_size: int = 256
-    actor_lr: float = 3e-4
-    critic_lr: float = 3e-4
-    alpha_lr: float = 3e-4
-    gamma: float = 0.99
-    tau: float = 0.005
-    init_alpha: float = 1.0
-    log_std_min: float = -5.0
-    log_std_max: float = 2.0
-    layer_norm: bool = False
-    norm_obs: bool = False
-    max_eps_len: int = 1000
-    eval_freq: int = 5_000
-    seed: int = 0
+    env_id: Task = "HalfCheetah-v4"  # MuJoCo task.
+    n_steps: int = 1_000_000  # Environment steps, warm-up included.
+    learning_starts: int = 25_000  # Uniformly random steps before learning.
+    n_envs: int = 1  # Parallel training environments.
+    n_eval_envs: int = 10  # Parallel evaluation environments.
+    seq_len: int = 1  # Steps per environment between updates.
+    n_updates: int = 1  # Gradient steps per collected sequence.
+    capacity: int = 1_000_000  # Replay capacity.
+    batch_size: int = 256  # Replay batch size.
+    hidden_size: int = 256  # Hidden layer width.
+    actor_lr: float = 3e-4  # Actor learning rate.
+    critic_lr: float = 3e-4  # Critic learning rate.
+    alpha_lr: float = 3e-4  # Temperature learning rate.
+    gamma: float = 0.99  # Discount factor.
+    tau: float = 0.005  # Target-critic averaging rate.
+    init_alpha: float = 1.0  # Initial temperature.
+    log_std_min: float = -5.0  # Lower log standard deviation bound.
+    log_std_max: float = 2.0  # Upper log standard deviation bound.
+    layer_norm: bool = False  # Layer-normalize the critics.
+    norm_obs: bool = False  # Normalize observations.
+    max_eps_len: int = 1000  # Episode time limit.
+    eval_freq: int = 5_000  # Environment steps between evaluations.
+    seed: int = 0  # Random seed.
 
 
 @dataclass
@@ -125,6 +147,7 @@ class State:
     alpha_opt: optax.OptState  # Temperature optimizer state.
     replay: Replay.State  # Stored transitions.
     episodes: EpisodeStats.State  # Training-episode statistics.
+    eval_key: jax.Array  # Evaluation environments.
     key: jax.Array  # Replay batches and loss samples.
 
 
@@ -140,12 +163,8 @@ def train(cfg: Config) -> State:
     act_key, body_key, loc_key, scale_key = jrd.split(agent_key, 4)
 
     host = gymnasium.make(cfg.env_id)
-    if len(host.obs_shape) != 1 or len(host.act_shape) != 1:
-        raise ValueError("the SAC recipe requires vector observations and actions")
-    low, high = host.act_low, host.act_high
-    if low is None or high is None:
-        raise ValueError("the SAC recipe requires a box action space")
     (obs_size,), (actsize,) = host.obs_shape, host.act_shape
+    low, high = cast(np.ndarray, host.act_low), cast(np.ndarray, host.act_high)
     env = Scale(env=host, low=low, high=high)
 
     def hidden(in_size: int, key: jax.Array, layer_norm: bool) -> list[Any]:
@@ -387,6 +406,7 @@ def train(cfg: Config) -> State:
         alpha_opt=alpha_optim.init(log_alpha),
         replay=replay.init(seq),
         episodes=episode_stats.init((cfg.n_envs,)),
+        eval_key=eval_key,
         key=update_key,
     )
 
@@ -396,12 +416,12 @@ def train(cfg: Config) -> State:
     ):
         metrics, state = update(state)
         train_metrics, episodes = episode_stats.drain(state.episodes)
-        state = replace(state, episodes=episodes)
-        eval_key, env_key, mc_key = jrd.split(eval_key, 3)
+        eval_key, env_rng, mc_rng = jrd.split(state.eval_key, 3)
+        state = replace(state, episodes=episodes, eval_key=eval_key)
         eval_state = eval_imc.init(
             mc.init(
-                jrd.split(mc_key, cfg.n_eval_envs),
-                jax.vmap(env.init)(jrd.split(env_key, cfg.n_eval_envs)),
+                jrd.split(mc_rng, cfg.n_eval_envs),
+                jax.vmap(env.init)(jrd.split(env_rng, cfg.n_eval_envs)),
             ),
             state.sample.agent,
         )

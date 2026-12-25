@@ -216,6 +216,7 @@ def test_update_matches_independent_pqn(recipe, monkeypatch):
         )
         expected = module["State"](
             sample=replace(explored, agent=combine(params, parts.frozen)),
+            eval=state.eval,
             opt=opt,
             episodes=c["episode_stats"].update(seq, state.episodes),
             key=key,
@@ -257,7 +258,7 @@ def test_seed_replay_and_multiple_configs(capsys):
     capsys.readouterr()
     replay = module["train"](cfg)
     assert capsys.readouterr().out == output
-    assert output.count("iter=") == 2
+    assert output.count("step=") == 2
     assert_same(first, replay, exact=True)
     assert not np.array_equal(
         jax.random.key_data(first.key), jax.random.key_data(other.key)

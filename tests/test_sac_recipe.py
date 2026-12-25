@@ -262,6 +262,7 @@ def test_update_matches_independent_sac(recipe, monkeypatch):
             alpha_opt=alpha_opt,
             replay=stored,
             episodes=c["episode_stats"].update(seq, state.episodes),
+            eval_key=state.eval_key,
             key=key,
         )
         mean = jax.tree.map(lambda *steps: jnp.mean(jnp.stack(steps)), *metrics)

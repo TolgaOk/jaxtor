@@ -41,14 +41,16 @@ See the [component list](https://github.com/TolgaOk/jaxtor/blob/main/jaxtor/READ
 
 Single-script RL algorithms built from `jaxtor` components.
 
-- [`recipes/q_learning.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/q_learning.py): tabular Q-learning on a Garnet MDP (`jaxdp`)
-- [`recipes/reinforce.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/reinforce.py): REINFORCE on CartPole-v1 (`gymnax`)
-- [`recipes/naf.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/naf.py): [NAF](https://arxiv.org/abs/1603.00748) on continuous control (`gymnasium` or `envpool`)
-- [`recipes/ppo.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/ppo.py): [PPO](https://arxiv.org/abs/1707.06347) on CartPole-v1 (`gymnax`)
-- [`recipes/pqn.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/pqn.py): [PQN](https://arxiv.org/abs/2407.04811) on CartPole-v1 (`gymnax`)
-- [`recipes/sac.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/sac.py): [SAC](https://arxiv.org/abs/1812.05905) on HalfCheetah-v4 (`gymnasium`)
-- [`recipes/td7.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/td7.py): [TD7](https://arxiv.org/abs/2306.02451) on HalfCheetah-v4 (`gymnasium`)
-- [`recipes/iql.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/iql.py): [IQL](https://arxiv.org/abs/2110.06169) on D4RL halfcheetah-medium-v2 (`mjnax`)
+| Recipe | Paper | Environment |
+| --- | --- | --- |
+| [`q_learning.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/q_learning.py) | [Q-learning](https://doi.org/10.1007/BF00992698) | `jaxdp` |
+| [`reinforce.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/reinforce.py) | [REINFORCE](https://doi.org/10.1007/BF00992696) | `gymnax` |
+| [`ppo.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/ppo.py) | [PPO](https://arxiv.org/abs/1707.06347) | `gymnax` |
+| [`pqn.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/pqn.py) | [PQN](https://arxiv.org/abs/2407.04811) | `gymnax` |
+| [`naf.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/naf.py) | [NAF](https://arxiv.org/abs/1603.00748) | `gymnasium`, `envpool` |
+| [`sac.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/sac.py) | [SAC](https://arxiv.org/abs/1812.05905) | `gymnasium` |
+| [`td7.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/td7.py) | [TD7](https://arxiv.org/abs/2306.02451) | `gymnasium` |
+| [`iql.py`](https://github.com/TolgaOk/jaxtor/blob/main/recipes/iql.py) | [IQL](https://arxiv.org/abs/2110.06169) | `mjnax` |
 
 ## Installation
 

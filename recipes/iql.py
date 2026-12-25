@@ -1,24 +1,21 @@
-"""IQL on D4RL locomotion datasets with explicit Jaxtor components.
+"""IQL for D4RL locomotion datasets with explicit Jaxtor components.
 
-Implicit Q-learning (Kostrikov et al., 2022) learns from a fixed dataset
-without evaluating actions outside it. A state-value network regresses to an
-upper expectile of the target critics' values at dataset actions. Twin critics
-regress to the reward plus the discounted value of the next state, and the
-policy maximizes the log-likelihood of dataset actions weighted by
-exponentiated advantages, clipped at 100. The target critics are Polyak
-averages.
+Implicit Q-learning learns from a fixed dataset without evaluating actions
+outside it. A state-value network regresses to an upper expectile of the
+target critics' values at dataset actions. Twin critics regress to the reward
+plus the discounted value of the next state, and the policy maximizes the
+log-likelihood of dataset actions weighted by exponentiated advantages, clipped
+at ``max_weight``. The target critics are Polyak averages.
 
 mjnax provides each dataset and the environment it was recorded on: D4RL's gym
-v2 tasks, stepped on MuJoCo 2.1.0, which runs on the CPU. The defaults follow
-the paper's locomotion setting and its official implementation: 1M gradient
-steps on batches of 256, expectile 0.7, inverse temperature 3, two ReLU layers
-of 256 units with orthogonal initialization, a Gaussian policy with a tanh
-mean and a state-independent standard deviation, and a cosine decay of the
-actor learning rate. As in D4RL's ``qlearning_dataset``, transitions at time
-limits are dropped, and actions are clipped just inside the box; rewards are
-scaled by 1000 over the range of trajectory returns. Terminated transitions do
-not bootstrap. Every 5k steps, the policy mean runs one episode in each of 10
-environments, reported as a D4RL normalized score.
+v2 tasks, stepped on MuJoCo 2.1.0, which runs on the CPU. The networks have two
+hidden ReLU layers with orthogonal initialization. The policy is a Gaussian
+with a tanh mean and a state-independent standard deviation, and its learning
+rate decays on a cosine schedule. Transitions at time limits are dropped,
+actions are clipped just inside the box, and rewards are scaled by 1000 over
+the range of trajectory returns. Terminated transitions do not bootstrap.
+Evaluation runs the policy mean for one episode in each environment and reports
+the D4RL normalized score.
 
 Components::
 
@@ -39,6 +36,25 @@ Components::
         └── mc: VecMc
             └── Mc
                 └── mjnax environment of the dataset
+
+Flow::
+
+    Dataset
+    └→ prepare the transitions and fill the replay once
+    Main loop ↻
+    ├→ sample a batch
+    ├→ value loss → gradients → update
+    ├→ actor loss → gradients → update
+    ├→ critic loss → gradients → update
+    ├→ Polyak-average the target critics
+    └→ periodically
+        ├→ report training metrics
+        └→ evaluate deterministic agent
+
+Paper::
+
+    Offline Reinforcement Learning with Implicit Q-Learning (Kostrikov et al., 2021)
+    https://arxiv.org/abs/2110.06169
 """
 
 from __future__ import annotations
@@ -46,7 +62,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass as static_dataclass
 from dataclasses import replace
-from typing import Any
+from typing import Any, Literal
 
 import equinox as eqx
 import jax
@@ -73,28 +89,41 @@ from jaxtor.sampler import Imc, Mc, VecMc
 from jaxtor.util import Replay
 
 
+Dataset = Literal[
+    "d4rl/halfcheetah-medium-v2",
+    "d4rl/hopper-medium-v2",
+    "d4rl/walker2d-medium-v2",
+    "d4rl/halfcheetah-medium-replay-v2",
+    "d4rl/hopper-medium-replay-v2",
+    "d4rl/walker2d-medium-replay-v2",
+    "d4rl/halfcheetah-medium-expert-v2",
+    "d4rl/hopper-medium-expert-v2",
+    "d4rl/walker2d-medium-expert-v2",
+]
+
+
 @static_dataclass(frozen=True)
 class Config:
     """Command-line IQL configuration."""
 
-    dataset: str = "d4rl/halfcheetah-medium-v2"
-    n_steps: int = 1_000_000
-    batch_size: int = 256
-    hidden_size: int = 256
-    actor_lr: float = 3e-4
-    value_lr: float = 3e-4
-    critic_lr: float = 3e-4
-    gamma: float = 0.99
-    tau: float = 0.005
-    expectile: float = 0.7
-    temperature: float = 3.0
-    max_weight: float = 100.0
-    log_std_min: float = -5.0
-    log_std_max: float = 2.0
-    n_eval_envs: int = 10
-    max_eps_len: int = 1000
-    eval_freq: int = 5_000
-    seed: int = 0
+    dataset: Dataset = "d4rl/halfcheetah-medium-v2"  # D4RL dataset.
+    n_steps: int = 1_000_000  # Gradient steps.
+    batch_size: int = 256  # Replay batch size.
+    hidden_size: int = 256  # Hidden layer width.
+    actor_lr: float = 3e-4  # Initial actor learning rate.
+    value_lr: float = 3e-4  # Value learning rate.
+    critic_lr: float = 3e-4  # Critic learning rate.
+    gamma: float = 0.99  # Discount factor.
+    tau: float = 0.005  # Target-critic averaging rate.
+    expectile: float = 0.7  # Expectile of the value regression.
+    temperature: float = 3.0  # Inverse temperature of the advantage weights.
+    max_weight: float = 100.0  # Upper bound on the advantage weights.
+    log_std_min: float = -5.0  # Lower log standard deviation bound.
+    log_std_max: float = 2.0  # Upper log standard deviation bound.
+    n_eval_envs: int = 10  # Parallel evaluation environments.
+    max_eps_len: int = 1000  # Episode time limit.
+    eval_freq: int = 5_000  # Gradient steps between evaluations.
+    seed: int = 0  # Random seed.
 
 
 class LogStd(eqx.Module):
@@ -157,7 +186,7 @@ def q_learning(data: Transitions) -> Transitions:
 
 @dataclass
 class State:
-    """Training state threaded through gradient steps."""
+    """IQL training state."""
 
     actor: Actor.State  # Policy, evaluated by its mean.
     value: Value.State  # State-value network.
@@ -166,13 +195,12 @@ class State:
     actor_opt: optax.OptState  # Actor optimizer state, with its decay schedule.
     value_opt: optax.OptState  # Value optimizer state.
     critic_opt: optax.OptState  # Critic optimizer state.
+    eval_key: jax.Array  # Evaluation environments.
     key: jax.Array  # Replay batches.
 
 
 def train(cfg: Config) -> State:
     """Construct an IQL recipe, train it, and return its final state."""
-    if not cfg.dataset.startswith("d4rl/"):
-        raise ValueError("the IQL recipe reads D4RL datasets")
     model_key, act_key, update_key, eval_key = jrd.split(jrd.key(cfg.seed), 4)
     body_key, loc_key, value_key, critic_key = jrd.split(model_key, 4)
 
@@ -371,13 +399,15 @@ def train(cfg: Config) -> State:
         actor_opt=actor_optim.init(partition(actor_state).params),
         value_opt=value_optim.init(partition(value_state).params),
         critic_opt=critic_optim.init(partition(critic_state).params),
+        eval_key=eval_key,
         key=update_key,
     )
 
-    eval_key = jax.device_put(eval_key, cpu)
     for step in range(cfg.eval_freq, cfg.n_steps + 1, cfg.eval_freq):
         state, metrics = update(state, stored)
-        eval_key, env_key, mc_key = jrd.split(eval_key, 3)
+        eval_key, env_key, mc_key = jrd.split(state.eval_key, 3)
+        state = replace(state, eval_key=eval_key)
+        env_key, mc_key = jax.device_put((env_key, mc_key), cpu)
         with jax.default_device(cpu):
             eval_state = eval_imc.init(
                 mc.init(

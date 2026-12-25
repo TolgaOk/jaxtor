@@ -35,6 +35,7 @@ recipes = [
     "gymnasium[mujoco]>=1.2.3",
     "gymnax>=0.0.9,<1",
     "jaxdp>=0.4.1,<0.5",
+    "mjnax>=0.3.0,<0.4",
     "equinox>=0.13.8",
     "optax>=0.2.9",
     "rlax>=0.1.9",
