@@ -56,6 +56,23 @@ def test_mc_rejects_nonpositive_static_configuration(
         )
 
 
+@dataclass
+class JaxStep:
+    """A step typed with JAX arrays, which are narrower than ``chex.Array``."""
+
+    nobs: jax.Array
+    rew: jax.Array
+    term: jax.Array
+    trun: jax.Array
+
+
+def test_env_step_accepts_jax_array_fields():
+    """``Mc`` only reads the fields, so ty accepts narrower types for them."""
+    zero, false = jnp.zeros(()), jnp.bool_(False)
+    step: mc.EnvStep = JaxStep(nobs=zero, rew=zero, term=false, trun=false)
+    assert step.rew is zero
+
+
 def test_mc_single_sample():
     """Test single sample from the sampler."""
     key = jax.random.PRNGKey(0)

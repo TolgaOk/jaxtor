@@ -23,12 +23,16 @@ from chex import dataclass
 
 
 class EnvStep(Protocol):
-    """Environment output fields consumed by ``Mc``."""
+    """Environment output fields read by ``Mc``."""
 
-    nobs: chex.Array
-    rew: chex.Array
-    term: chex.Array
-    trun: chex.Array
+    @property
+    def nobs(self) -> chex.Array: ...
+    @property
+    def rew(self) -> chex.Array: ...
+    @property
+    def term(self) -> chex.Array: ...
+    @property
+    def trun(self) -> chex.Array: ...
 
 
 class Env[S, Step: EnvStep](Protocol):
